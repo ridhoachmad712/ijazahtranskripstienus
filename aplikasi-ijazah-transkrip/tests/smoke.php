@@ -367,7 +367,7 @@ try {
     $trVerifyHtml = $verifyHtml($trBlankoDoc);
     expect(str_contains($trVerifyHtml, 'Transkrip nilai tercatat sah') && str_contains($trVerifyHtml, 'Jumlah SKS') && str_contains($trVerifyHtml, '3,50'), 'Halaman verifikasi QR transkrip harus menampilkan status, SKS, dan IPK.');
     expect(str_starts_with((string) file_get_contents(document_pdf_file($trBlankoDoc)), '%PDF') && $pageCount((string) file_get_contents(document_pdf_file($trBlankoDoc))) === 1, 'PDF arsip transkrip dengan blanko harus terbentuk 1 halaman.');
-    expect(substr_count(document_blanko_html($trBlankoDoc), 'class="blanko-image"') === 1 && str_contains(document_blanko_html($trBlankoDoc), 'QR verifikasi'), 'Simulasi blanko transkrip harus memuat QR dan satu gambar latar.');
+    expect(substr_count(document_blanko_html($trBlankoDoc), 'class="blanko-image"') === 1 && str_contains(document_blanko_html($trBlankoDoc), 'QR verifikasi') && str_contains(document_blanko_html($trBlankoDoc), '>QR Verifikasi</div>') && !str_contains($blankoHtml, '>QR Verifikasi</div>'), 'Label QR Verifikasi hanya tampil di atas QR transkrip.');
     delete_template_background('transcript');
     if (getenv('STIE_KEEP_QA') === '1') {
         $diplomaTarget = dirname(__DIR__) . '/storage/qa-diploma-with-qr.pdf';

@@ -427,13 +427,16 @@ function render_transcript_html(array $snapshot, bool $preview, ?string $token =
         $fieldHtml .= '<div class="field ' . ($classes[$key] ?? '') . '" style="' . h($style) . '">' . h($value) . '</div>';
     }
     $qrHtml = '';
-    $qr = $template['qr'] ?? ['enabled'=>false, 'x'=>14, 'y'=>256, 'size'=>22];
+    $qr = $template['qr'] ?? ['enabled'=>false, 'x'=>14, 'y'=>258, 'size'=>22];
+    $qrX = (float) $qr['x'];
+    $qrY = (float) $qr['y'];
+    $qrSize = (float) $qr['size'];
+    $captionStyle = sprintf('left:%smm;top:%smm;width:%smm;', $qrX - 8.0, max(0.0, $qrY - 4.4), $qrSize + 16.0);
+    $boxStyle = sprintf('left:%smm;top:%smm;width:%smm;height:%smm;', $qrX, $qrY, $qrSize, $qrSize);
     if (!$preview && $token && !empty($qr['enabled'])) {
-        $qrStyle = sprintf('left:%smm;top:%smm;width:%smm;height:%smm;', (float) $qr['x'], (float) $qr['y'], (float) $qr['size'], (float) $qr['size']);
-        $qrHtml = '<img alt="QR verifikasi" class="qr" style="' . h($qrStyle) . '" src="' . h(qr_data_uri($token)) . '">';
+        $qrHtml = '<div class="qr-caption" style="' . h($captionStyle) . '">QR Verifikasi</div><img alt="QR verifikasi" class="qr" style="' . h($boxStyle) . '" src="' . h(qr_data_uri($token)) . '">';
     } elseif ($preview) {
-        $qrStyle = sprintf('left:%smm;top:%smm;width:%smm;height:%smm;', (float) $qr['x'], (float) $qr['y'], (float) $qr['size'], (float) $qr['size']);
-        $qrHtml = '<div class="qr qr-preview" style="' . h($qrStyle) . '">PANDUAN QR</div>';
+        $qrHtml = '<div class="qr-caption" style="' . h($captionStyle) . '">QR Verifikasi</div><div class="qr qr-preview" style="' . h($boxStyle) . '">PANDUAN QR</div>';
     }
     $blanko = !empty($template['print_background']) ? template_background_img_tag('transcript') : '';
     $draft = $preview ? '<div class="draft">PRATINJAU</div>' : '';
@@ -446,6 +449,7 @@ function render_transcript_html(array $snapshot, bool $preview, ?string $token =
         .field{position:absolute;z-index:2;line-height:1.2;white-space:normal;overflow-wrap:break-word}
         .field.block{overflow:hidden}
         .qr{position:absolute;z-index:2}
+        .qr-caption{position:absolute;z-index:2;font-size:8.5pt;line-height:1.1;text-align:center;white-space:nowrap;color:#000}
         .qr-preview{box-sizing:border-box;border:.5pt dashed #555;color:#555;font:8pt Arial;display:table;text-align:center;line-height:1}
         .title{font-weight:bold;letter-spacing:.12em;line-height:1}
         .muted{color:#000;letter-spacing:.01em}

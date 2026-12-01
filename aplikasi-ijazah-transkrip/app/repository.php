@@ -80,7 +80,7 @@ function default_transcript_settings(string $program): array
             'signer_name' => ['label'=>'Nama penandatangan','x'=>118,'y'=>280,'w'=>80,'pt'=>10.5,'align'=>'center'],
             'signer_nidn' => ['label'=>'NIDN penandatangan','x'=>118,'y'=>285,'w'=>80,'pt'=>9,'align'=>'center'],
         ],
-        'qr' => ['enabled'=>true,'x'=>14,'y'=>256,'size'=>22],
+        'qr' => ['enabled'=>true,'x'=>14,'y'=>258,'size'=>22],
         'show_thesis' => true,
         'print_background' => true,
     ];
