@@ -354,7 +354,7 @@ function template_edit_page(array $template, string $previewProgram): void
         'Isi ijazah' => ['institution_accreditation', 'opening', 'study', 'program', 'program_accreditation', 'confer', 'degree', 'rights'],
         'Penerbitan dan pejabat' => ['issue', 'left_role', 'right_role', 'left_name', 'right_name', 'left_nidn', 'right_nidn'],
     ] : [
-        'Judul dan identitas' => ['title', 'number', 'identity', 'program_accreditation'],
+        'Judul dan identitas' => ['title', 'identity', 'program_accreditation'],
         'Nilai dan skripsi' => ['grades'],
         'Pengesahan' => ['issue', 'signer_role', 'signer_name', 'signer_nidn'],
     ];
@@ -390,7 +390,7 @@ function template_edit_page(array $template, string $previewProgram): void
         }
         echo '</optgroup>';
     }
-    $otherFields = array_diff_key($settings['fields'], $listedFields, $isDiploma ? [] : ['summary'=>true, 'thesis'=>true]);
+    $otherFields = array_diff_key($settings['fields'], $listedFields, $isDiploma ? [] : ['number'=>true, 'summary'=>true, 'thesis'=>true]);
     if ($otherFields) {
         echo '<optgroup label="Bidang lainnya">';
         foreach ($otherFields as $key => $field) echo '<option value="' . h($key) . '"' . ($key === $firstField ? ' selected' : '') . '>' . h($field['label']) . '</option>';
@@ -437,6 +437,7 @@ function template_edit_page(array $template, string $previewProgram): void
     if ($isDiploma) echo '<p id="qr-preview-note" class="small text-danger mb-2" role="status" hidden></p>';
     echo '<div class="preview-stage" id="preview-stage"><div class="diploma-sheet sheet-' . h($kind) . '" id="diploma-sheet" data-page-w="' . $page['w'] . '" data-page-h="' . $page['h'] . '" style="width:' . $page['w'] . 'mm;height:' . $page['h'] . 'mm' . ($isDiploma ? '' : ';font-family:' . h(transcript_font_family())) . '">' . $backgroundImage . sheet_grid_svg($page['w'], $page['h']);
     foreach ($settings['fields'] as $key => $field) {
+        if (!$isDiploma && $key === 'number') continue;
         $common = ' data-field="' . h($key) . '" data-empty-label="' . h($field['label']) . '" tabindex="0" role="button" aria-label="Geser ' . h($field['label']) . '"';
         if (isset($blocks[$key])) {
             if ($blocks[$key] === '') continue;

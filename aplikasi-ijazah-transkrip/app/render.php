@@ -196,7 +196,7 @@ function transcript_field_values(array $snapshot): array
     $texts = $snapshot['template']['settings']['texts'];
     return [
         'title' => $texts['title'],
-        'number' => trim((string) $graduate['diploma_number']) !== '' ? 'Nomor : ' . $graduate['diploma_number'] : '',
+        'number' => '',
         'program_accreditation' => $texts['program_accreditation'],
         'issue' => (trim((string) $texts['issue_place']) ?: 'Makassar') . ', ' . format_date_id((string) $graduate['issue_date']),
         'signer_role' => $texts['signer_role'],
@@ -220,7 +220,7 @@ function transcript_identity_html(array $graduate): string
         . '</tr>';
     return '<table class="tr-identity">'
         . $row('Nama Mahasiswa', (string) $graduate['name'], 'Program Studi', (string) $program, true)
-        . $row('Tempat, Tgl. Lahir', $ttl, 'Tanggal Kelulusan', format_date_id((string) $graduate['graduation_date']))
+        . $row('Tempat, Tgl. Lahir', $ttl, 'Tanggal Yudisium', format_date_id((string) $graduate['graduation_date']))
         . $row('NIM', (string) $graduate['nim'], 'Nomor Ijazah Nasional', (string) $graduate['diploma_number'])
         . '</table>';
 }
@@ -380,7 +380,7 @@ const TRANSCRIPT_BLOCK_CSS = '.tr-identity{width:100%;border-collapse:collapse;c
 .tr-grades th{color:#000;font-size:.82em;letter-spacing:.04em;text-transform:uppercase;font-weight:bold;padding:.45mm .9mm;text-align:center;vertical-align:middle;border:.35pt solid #000;border-top:.85pt solid #000;border-bottom:.7pt solid #000}
 .tr-grades td{color:#000;padding:.2mm .9mm;border:.35pt solid #000;vertical-align:middle}
 .tr-grades th:first-child,.tr-grades td:first-child{border-left:inherit}.tr-grades th:last-child,.tr-grades td:last-child{border-right:inherit}
-.tr-grades .g-code{width:17%;white-space:nowrap;text-align:center}.tr-grades .g-name{width:63%}.tr-grades td.g-name{text-align:left;padding-left:1.3mm}.tr-grades .g-sks{width:9%;text-align:center}.tr-grades .g-grade{width:11%;text-align:center}.tr-grades td.g-grade{font-weight:bold}
+.tr-grades .g-code{width:17%;white-space:nowrap;text-align:center}.tr-grades .g-name{width:63%}.tr-grades td.g-name{text-align:left;padding-left:1.3mm}.tr-grades .g-sks{width:9%;text-align:center}.tr-grades .g-grade{width:11%;text-align:center}
 .tr-summary{width:100%;border-collapse:collapse;color:#000;border-top:.75pt solid #000;border-bottom:.85pt solid #000;border-left:.75pt solid #000;border-right:.75pt solid #000}.tr-summary.has-thesis{border-bottom:.5pt solid #000}
 .tr-summary td.s-half{width:49.4%;padding:1.35mm 2.2mm;vertical-align:middle;text-align:center;border-top:.75pt solid #000}.tr-summary td.s-half:first-child{border-right:.5pt solid #000}.tr-summary td.s-half:last-child{border-left:.5pt solid #000}.tr-summary td.s-gap{width:1.2%;padding:0;border-top:.75pt solid #000}
 .s-label{font-size:.92em;font-weight:bold;color:#000}.s-value{font-weight:bold;font-size:1.05em;padding-left:1.4mm;color:#000}
