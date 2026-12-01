@@ -213,8 +213,8 @@ function transcript_identity_html(array $graduate): string
 {
     $cell = static fn(string $label, string $value) => '<td><span class="id-label">' . h($label) . '</span><span class="id-value">' . h($value !== '' ? $value : '-') . '</span></td>';
     $program = programs()[$graduate['program_code']]['label'] ?? $graduate['program_code'];
-    return '<table class="tr-identity"><tr>' . $cell('Nama', $graduate['name']) . $cell('NIM', $graduate['nim']) . $cell('Program Studi', $program) . '</tr><tr>'
-        . $cell('Tempat, Tanggal Lahir', trim($graduate['birth_place'] . ', ' . format_date_id((string) $graduate['birth_date']), ', ')) . $cell('Tanggal Lulus', format_date_id((string) $graduate['graduation_date'])) . $cell('Nomor Ijazah', $graduate['diploma_number']) . '</tr></table>';
+    return '<table class="tr-identity"><tr>' . $cell('Nama Mahasiswa', $graduate['name']) . $cell('Nomor Induk Mahasiswa (NIM)', $graduate['nim']) . $cell('Program Studi', $program) . '</tr><tr>'
+        . $cell('Tempat, Tanggal Lahir', trim($graduate['birth_place'] . ', ' . format_date_id((string) $graduate['birth_date']), ', ')) . $cell('Tanggal Kelulusan', format_date_id((string) $graduate['graduation_date'])) . $cell('Nomor Ijazah Nasional', $graduate['diploma_number']) . '</tr></table>';
 }
 
 function transcript_summary_html(array $snapshot): string
@@ -223,27 +223,39 @@ function transcript_summary_html(array $snapshot): string
     $official = has_official_totals($graduate);
     $credits = $official ? (float) $graduate['official_credits'] : (float) $snapshot['summary']['credits'];
     $gpa = $official ? (float) $graduate['official_gpa'] : $snapshot['summary']['gpa'];
-    return '<table class="tr-summary"><tr><td><span class="s-label">Jumlah SKS</span> <span class="s-value">' . h(format_credits($credits)) . '</span></td><td><span class="s-label">Indeks Prestasi Kumulatif</span> <span class="s-value">' . h($gpa === null ? '-' : number_format((float) $gpa, 2, ',', '.')) . '</span></td></tr></table>';
+    return '<table class="tr-summary"><tr><td><span class="s-label">Jumlah SKS :</span><span class="s-value">' . h(format_credits($credits)) . '</span></td><td><span class="s-label">Indeks Prestasi Kumulatif (IPK) :</span><span class="s-value">' . h($gpa === null ? '-' : number_format((float) $gpa, 2, ',', '.')) . '</span></td></tr></table>';
 }
 
 function transcript_thesis_html(array $snapshot): string
 {
     $title = trim((string) $snapshot['graduate']['thesis_title']);
     if (empty($snapshot['template']['settings']['show_thesis']) || $title === '') return '';
-    return '<div class="tr-thesis"><span class="t-label">Judul Skripsi</span><span class="t-text">' . h($title) . '</span></div>';
+    return '<table class="tr-thesis"><tr><td class="t-label">Judul Skripsi</td><td class="t-sep">:</td><td class="t-text">' . h($title) . '</td></tr></table>';
 }
-// Lebar teks (mm) menurut metrik font Times yang dipakai Dompdf saat mencetak.
-function text_width_mm(string $text, float $pt): float
+function transcript_font_metrics(): array
 {
-    static $metrics = null;
-    static $font = null;
-    if ($metrics === null) {
+    static $pair = null;
+    if ($pair === null) {
         $metrics = (new Dompdf(dompdf_options()))->getFontMetrics();
         register_document_fonts($metrics);
-        $font = $metrics->getFont(cambria_installed() ? 'cambria' : 'serif');
+        $pair = [$metrics, $metrics->getFont(cambria_installed() ? 'cambria' : 'serif')];
     }
+    return $pair;
+}
+
+// Lebar dan tinggi baris teks (mm) menurut metrik font aktual yang dipakai Dompdf saat mencetak.
+function text_width_mm(string $text, float $pt): float
+{
+    [$metrics, $font] = transcript_font_metrics();
     return $metrics->getTextWidth($text, $font, $pt) * 25.4 / 72;
 }
+
+function text_line_height_mm(float $pt): float
+{
+    [$metrics, $font] = transcript_font_metrics();
+    return $metrics->getFontHeight($font, $pt) * 25.4 / 72 * 1.05;
+}
+
 function wrapped_line_count(string $text, float $widthMm, float $pt): int
 {
     $lines = 1;
@@ -260,20 +272,25 @@ function wrapped_line_count(string $text, float $widthMm, float $pt): int
     return $lines;
 }
 
-// Tinggi tabel nilai (mm) untuk ukuran huruf tertentu, termasuk nama mata kuliah yang terbungkus beberapa baris.
-const GRADE_ROW_PADDING_MM = 0.7;
+// Tambahan tinggi vertikal per baris tabel di Dompdf (padding atas-bawah + ketebalan garis border).
+const GRADE_ROW_PADDING_MM = 0.62;
 
-// Tinggi tabel nilai (mm): setiap baris setinggi $row, atau lebih tinggi jika nama mata kuliahnya terbungkus.
+// Tinggi tabel nilai (mm): diukur terpisah untuk kolom kiri dan kanan sesuai metrik font aktual Dompdf.
 function grades_table_height(array $left, array $right, float $widthMm, float $pt, float $row): float
 {
-    $line = $pt * 25.4 / 72 * 1.15;
-    $nameWidth = $widthMm * 0.49 * 0.61 - 1.9;
-    $lines = static fn(?array $grade) => $grade ? wrapped_line_count((string) $grade['course_name'], $nameWidth, $pt) : 1;
-    $height = max($row, $line + GRADE_ROW_PADDING_MM);
-    for ($i = 0, $rows = max(count($left), count($right)); $i < $rows; $i++) {
-        $height += max($row, max($lines($left[$i] ?? null), $lines($right[$i] ?? null)) * $line + GRADE_ROW_PADDING_MM);
-    }
-    return $height;
+    $line = text_line_height_mm($pt);
+    $nameWidth = $widthMm * 0.49 * 0.62 - 2.2;
+    $cellMin = $row > 0 ? $row + GRADE_ROW_PADDING_MM : 0.0;
+    $rows = max(1, count($left), count($right));
+    $columnHeight = static function (array $items) use ($rows, $nameWidth, $pt, $line, $cellMin): float {
+        $height = max($cellMin, $line + 0.85);
+        for ($i = 0; $i < $rows; $i++) {
+            $lines = isset($items[$i]) ? wrapped_line_count((string) $items[$i]['course_name'], $nameWidth, $pt) : 1;
+            $height += max($cellMin, $lines * $line + GRADE_ROW_PADDING_MM);
+        }
+        return $height + 0.9;
+    };
+    return max($columnHeight($left), $right ? $columnHeight($right) : 0.0);
 }
 
 // Jika tabel tidak muat: tinggi baris diturunkan lebih dahulu, baru ukuran huruf. Mengembalikan [huruf pt, tinggi baris mm].
@@ -329,15 +346,15 @@ function transcript_block_html(array $snapshot): array
         'grades_row' => $row,
     ];
 }
-const TRANSCRIPT_BLOCK_CSS = '.tr-identity{width:100%;border-collapse:collapse;border-top:.8pt solid #1f2d33;border-bottom:.8pt solid #1f2d33}.tr-identity td{width:33.3%;padding:1.1mm 1.5mm .9mm;vertical-align:top}
-.id-label,.s-label,.t-label{font-size:.72em;letter-spacing:.08em;text-transform:uppercase;color:#5b6b71}.id-label{display:block}.id-value{display:block;font-weight:bold;margin-top:.3mm}
+const TRANSCRIPT_BLOCK_CSS = '.tr-identity{width:100%;border-collapse:collapse;background:#fff;color:#000;border:.6pt solid #000;border-top:1.2pt solid #000;border-bottom:1.2pt solid #000}.tr-identity td{width:33.33%;padding:1mm 2mm .95mm;vertical-align:top;border:.5pt solid #000}.tr-identity tr:first-child td{border-top:1.2pt solid #000}.tr-identity tr:last-child td{border-bottom:1.2pt solid #000}
+.id-label{display:block;font-size:.78em;font-weight:normal;letter-spacing:.01em;color:#000}.id-value{display:block;font-weight:bold;margin-top:.25mm;color:#000}
 .tr-grades-wrap{width:100%;border-collapse:collapse}.tr-grades-wrap td.g-half{width:49%;vertical-align:top;padding:0}.tr-grades-wrap td.g-gap{width:2%;padding:0}
-.tr-grades{width:100%;border-collapse:collapse;line-height:1.15;border-top:.8pt solid #1f2d33;border-bottom:.8pt solid #1f2d33}
-.tr-grades th{background:#e6ecee;color:#1f2d33;font-size:.78em;letter-spacing:.06em;text-transform:uppercase;font-weight:bold;padding:.3mm .9mm;text-align:left;vertical-align:middle}
-.tr-grades td{padding:.3mm .9mm;border-bottom:.3pt solid #d3dadd;vertical-align:middle}.tr-grades tr.alt td{background:#f5f7f8}
-.tr-grades .g-code{width:19%;white-space:nowrap}.tr-grades td.g-code{color:#3d4a50}.tr-grades .g-name{width:61%}.tr-grades .g-sks{width:9%;text-align:center}.tr-grades .g-grade{width:11%;text-align:center}.tr-grades td.g-grade{font-weight:bold}
-.tr-summary{width:100%;border-collapse:collapse;background:#e6ecee}.tr-summary td{width:50%;padding:1.6mm 3mm;vertical-align:middle}.s-value{font-weight:bold;font-size:1.3em;padding-left:2mm}
-.t-label{display:block;margin-bottom:.6mm}.t-text{font-style:italic}';
+.tr-grades{width:100%;border-collapse:collapse;line-height:1.05;background:#fff;color:#000;border:.6pt solid #000;border-top:1.2pt solid #000;border-bottom:1.2pt solid #000}
+.tr-grades th{background:#fff;color:#000;font-size:.82em;letter-spacing:.04em;text-transform:uppercase;font-weight:bold;padding:.35mm .9mm;text-align:center;vertical-align:middle;border:.5pt solid #000;border-top:1.2pt solid #000;border-bottom:1pt solid #000}
+.tr-grades td{background:#fff;color:#000;padding:.2mm .9mm;border:.45pt solid #000;vertical-align:middle}.tr-grades tbody tr:last-child td{border-bottom:1.2pt solid #000}
+.tr-grades .g-code{width:18%;white-space:nowrap;text-align:center}.tr-grades .g-name{width:62%}.tr-grades td.g-name{text-align:left}.tr-grades .g-sks{width:9%;text-align:center}.tr-grades .g-grade{width:11%;text-align:center}.tr-grades td.g-grade{font-weight:bold}
+.tr-summary{width:100%;border-collapse:collapse;background:#fff;color:#000;border:.6pt solid #000;border-top:1.2pt solid #000;border-bottom:1.2pt solid #000}.tr-summary td{width:50%;padding:1.3mm 2.4mm;vertical-align:middle;border:.5pt solid #000;border-top:1.2pt solid #000;border-bottom:1.2pt solid #000}.s-label{font-size:.92em;font-weight:bold;color:#000}.s-value{font-weight:bold;font-size:1.08em;padding-left:1.5mm;color:#000}
+.tr-thesis{width:100%;border-collapse:collapse;background:#fff;color:#000;border:.6pt solid #000}.tr-thesis td{padding:1.3mm 0;vertical-align:top;color:#000}.tr-thesis td.t-label{width:19.5mm;padding-left:2.2mm;font-weight:bold;white-space:nowrap}.tr-thesis td.t-sep{width:3mm;text-align:center;font-weight:bold}.tr-thesis td.t-text{padding-right:2.2mm;font-style:italic}';
 
 function render_transcript_html(array $snapshot, bool $preview): string
 {
@@ -361,14 +378,14 @@ function render_transcript_html(array $snapshot, bool $preview): string
     $draft = $preview ? '<div class="draft">PRATINJAU</div>' : '';
     return '<!doctype html><html><head><meta charset="utf-8"><style>
         @page{size:A4 portrait;margin:0}
-        html,body{margin:0;padding:0;width:210mm;height:297mm;background:#fff;color:#141c1f}
+        html,body{margin:0;padding:0;width:210mm;height:297mm;background:#fff;color:#000}
         body{font-family:' . transcript_font_family() . '}
         .page{position:relative;width:210mm;height:297mm;overflow:hidden}
         .field{position:absolute;line-height:1.2;white-space:normal;overflow-wrap:break-word}
         .field.block{overflow:hidden}
-        .title{font-weight:bold;letter-spacing:.15em}
-        .muted{color:#5b6b71;letter-spacing:.03em}
-        .signer{font-weight:bold}
+        .title{font-weight:bold;letter-spacing:.1em;text-decoration:underline}
+        .muted{color:#000;letter-spacing:.01em}
+        .signer{font-weight:bold;text-decoration:underline}
         .draft{position:absolute;top:140mm;left:30mm;width:150mm;text-align:center;font:32pt Arial;color:#e2e2e2;z-index:-1}
         ' . TRANSCRIPT_BLOCK_CSS . '
         </style></head><body><div class="page">' . $draft . $fieldHtml . '</div></body></html>';
