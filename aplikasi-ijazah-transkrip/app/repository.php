@@ -81,6 +81,7 @@ function default_transcript_settings(string $program): array
             'signer_nidn' => ['label'=>'NIDN penandatangan','x'=>118,'y'=>285,'w'=>80,'pt'=>9,'align'=>'center'],
         ],
         'show_thesis' => true,
+        'print_background' => true,
     ];
 }
 function page_size(string $kind): array

@@ -370,7 +370,10 @@ function template_edit_page(array $template, string $previewProgram): void
     echo '<div class="card mb-3"><div class="card-body"><h2 class="h6">Redaksi dan pejabat</h2><p class="small text-secondary">Berlaku untuk semua program studi.</p><div class="row g-3">';
     foreach ($settings['texts'] as $key => $value) echo '<div class="col-md-6"><label class="form-label small" for="text_' . h($key) . '">' . h($textLabels[$key] ?? $key) . '</label><input class="form-control" id="text_' . h($key) . '" name="text[' . h($key) . ']" value="' . h($value) . '"></div>';
     echo '</div>';
-    if (!$isDiploma) echo '<div class="form-check mt-3"><input class="form-check-input" type="checkbox" id="show_thesis" name="show_thesis"' . (!empty($settings['show_thesis']) ? ' checked' : '') . '><label class="form-check-label" for="show_thesis">Tampilkan judul skripsi jika ada</label></div>';
+    if (!$isDiploma) {
+        echo '<div class="form-check mt-3"><input class="form-check-input" type="checkbox" id="show_thesis" name="show_thesis"' . (!empty($settings['show_thesis']) ? ' checked' : '') . '><label class="form-check-label" for="show_thesis">Tampilkan judul skripsi jika ada</label></div>';
+        echo '<div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="print_background" name="print_background"' . (!empty($settings['print_background']) ? ' checked' : '') . '><label class="form-check-label" for="print_background">Sertakan blanko transkrip pada hasil PDF (pratinjau &amp; dokumen unduhan)</label></div>';
+    }
     echo '</div></div>';
     if ($isDiploma) {
         echo '<div class="card mb-3" id="qr-placement"><div class="card-body"><h2 class="h6">Lokasi QR verifikasi</h2><p class="small text-secondary">Kotak panduan QR selalu terlihat pada editor. Geser kotaknya di kertas atau isi koordinat dan ukuran di bawah.</p><div class="row g-2">';
@@ -414,10 +417,11 @@ function template_edit_page(array $template, string $previewProgram): void
     $backgroundPath = template_background_path($kind);
     $backgroundHidden = '<input type="hidden" name="kind" value="' . h($kind) . '"><input type="hidden" name="program" value="' . h($previewProgram) . '">';
     $backgroundTools = '<div class="background-tools"><form id="background-form" method="post" enctype="multipart/form-data" action="' . h(route_url('template-background-upload')) . '">' . csrf_field() . $backgroundHidden . '<input class="visually-hidden" type="file" id="background-file" name="background" accept="image/jpeg,image/png,image/webp" tabindex="-1"></form>';
+    $defaultOpacity = $isDiploma ? 60 : 100;
     if ($backgroundPath !== null) {
-        $backgroundTools .= '<div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" id="toggle-background" checked><label class="form-check-label small" for="toggle-background">Latar blanko</label></div><label class="background-opacity small" for="background-opacity">Kepekatan <input class="form-range" type="range" id="background-opacity" min="10" max="100" step="5" value="60"><span id="background-opacity-value">60%</span></label><button class="btn btn-sm btn-outline-secondary" type="button" data-background-pick>Ganti latar</button><form id="background-delete-form" method="post" action="' . h(route_url('template-background-delete')) . '">' . csrf_field() . $backgroundHidden . '<button class="btn btn-sm btn-outline-danger" type="submit">Hapus latar</button></form>';
+        $backgroundTools .= '<div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" id="toggle-background" checked><label class="form-check-label small" for="toggle-background">' . ($isDiploma ? 'Latar blanko' : 'Blanko transkrip') . '</label></div><label class="background-opacity small" for="background-opacity">Kepekatan <input class="form-range" type="range" id="background-opacity" min="10" max="100" step="5" value="' . $defaultOpacity . '"><span id="background-opacity-value">' . $defaultOpacity . '%</span></label><button class="btn btn-sm btn-outline-secondary" type="button" data-background-pick>Ganti blanko</button><form id="background-delete-form" method="post" action="' . h(route_url('template-background-delete')) . '">' . csrf_field() . $backgroundHidden . '<button class="btn btn-sm btn-outline-danger" type="submit">Hapus blanko</button></form>';
     } else {
-        $backgroundTools .= '<button class="btn btn-sm btn-outline-secondary" type="button" data-background-pick>Unggah latar blanko</button><span class="small text-secondary">Pindaian/foto blanko kosong, ' . ($isDiploma ? 'lanskap' : 'potret') . ', JPG/PNG/WebP, maks. 10 MB. Hanya tampil di editor.</span>';
+        $backgroundTools .= '<button class="btn btn-sm btn-outline-secondary" type="button" data-background-pick>' . ($isDiploma ? 'Unggah latar blanko' : 'Unggah blanko transkrip') . '</button><span class="small text-secondary">' . ($isDiploma ? 'Pindaian/foto blanko kosong, lanskap, JPG/PNG/WebP, maks. 10 MB. Hanya tampil di editor.' : 'Gambar blanko/kop transkrip A4 potret, JPG/PNG/WebP, maks. 10 MB. Ikut tercetak di PDF.') . '</span>';
     }
     $backgroundTools .= '</div>';
     $backgroundImage = $backgroundPath !== null ? '<img class="sheet-background" id="sheet-background" src="' . h(route_url('template-background', ['kind'=>$kind, 'v'=>filemtime($backgroundPath)])) . '" alt="" aria-hidden="true">' : '';
@@ -426,7 +430,9 @@ function template_edit_page(array $template, string $previewProgram): void
         'Tombol panah menggeser 1 mm; tahan Shift untuk 0,1 mm.'];
     if (!$isDiploma) $help[] = 'Tabel nilai dibagi dua kolom sama banyak. Atur tinggi baris sesuai selera; jika tabel tidak muat di tinggi area, tinggi baris lalu ukuran huruf diperkecil otomatis agar transkrip tetap satu lembar.';
     if (!$isDiploma && !cambria_installed()) $help[] = 'Font Cambria belum dipasang di server (storage/fonts), sehingga PDF memakai Times. Lihat README untuk cara memasangnya.';
-    $help[] = 'Unggah pindaian blanko kosong sebagai latar untuk mencocokkan posisi. Latar, bidang kosong, dan garis bantu hanya terlihat di editor, tidak ikut tercetak.';
+    $help[] = $isDiploma
+        ? 'Unggah pindaian blanko kosong sebagai latar untuk mencocokkan posisi. Latar, bidang kosong, dan garis bantu hanya terlihat di editor, tidak ikut tercetak.'
+        : 'Unggah blanko/kop transkrip A4 potret. Selama opsi "Sertakan blanko transkrip pada hasil PDF" dicentang, blanko akan masuk ke pratinjau maupun PDF yang diterbitkan dan diunduh.';
     $help[] = 'Gunakan Buka PDF saat ini untuk uji cetak sebelum menyimpan.';
     echo '<div class="col-12 col-xl-7 order-1 order-xl-2"><div class="template-preview-panel card"><div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2"><div><strong>Pratinjau langsung</strong><div class="small text-secondary">Data lulusan pada contoh ini fiktif.</div></div><span id="preview-status" class="small text-secondary" role="status"></span></div><div class="card-body">';
     echo '<nav class="preview-programs mb-3" aria-label="Prodi pada pratinjau"><span class="small text-secondary">Pratinjau sebagai:</span>';
@@ -450,7 +456,7 @@ function template_edit_page(array $template, string $previewProgram): void
     }
     if ($isDiploma) echo '<div class="canvas-qr" id="canvas-qr" tabindex="0" role="button" aria-label="Geser area QR" title="Panduan lokasi QR; drag untuk memindahkan">QR</div>';
     echo '</div></div><div class="d-flex flex-wrap gap-2 align-items-center mt-3"><button class="btn btn-sm btn-outline-secondary" type="submit" form="template-form" formaction="' . h(route_url('template-live-preview')) . '" formtarget="_blank" formnovalidate>Buka PDF saat ini</button><span class="small text-secondary">PDF dibuat saat tombol diklik untuk kalibrasi cetak.</span></div>';
-    echo '</div></div></div></div><style>' . TRANSCRIPT_BLOCK_CSS . '</style><script src="assets/template-editor.js?v=13" defer></script>';
+    echo '</div></div></div></div><style>' . TRANSCRIPT_BLOCK_CSS . '</style><script src="assets/template-editor.js?v=14" defer></script>';
     page_footer();
 }
 function verify_page(?array $document): void

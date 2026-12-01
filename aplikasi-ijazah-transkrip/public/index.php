@@ -233,7 +233,9 @@ try {
             if (in_array($error, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) throw new DomainException('Ukuran gambar latar maksimal 10 MB.');
             if ($error !== UPLOAD_ERR_OK || !is_uploaded_file((string) ($file['tmp_name'] ?? ''))) throw new DomainException('Pilih gambar blanko yang akan diunggah.');
             $warning = save_template_background($kind, (string) $file['tmp_name']);
-            flash('success', 'Latar blanko tersimpan. Latar hanya tampil di editor dan tidak ikut dicetak.');
+            flash('success', $kind === 'transcript'
+                ? 'Blanko transkrip tersimpan dan akan ikut tampil pada hasil PDF selama opsi cetak latar blanko diaktifkan.'
+                : 'Latar blanko tersimpan. Latar hanya tampil di editor dan tidak ikut dicetak.');
             if ($warning !== null) flash('warning', $warning);
             redirect_to('template-edit', ['kind'=>$kind, 'program'=>preview_program((string) ($_POST['program'] ?? ''))]);
         case 'template-background-delete':

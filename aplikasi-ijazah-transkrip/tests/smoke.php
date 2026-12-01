@@ -351,6 +351,21 @@ try {
     graduate_detail_page(find_graduate($id));
     expect(str_contains((string) ob_get_clean(), 'r=document-blanko&amp;id=' . $diplomaId), 'Tombol Lihat di blanko belum tersedia di riwayat dokumen.');
     delete_template_background('diploma');
+
+    // Blanko transkrip ikut masuk ke PDF terbit & unduhan saat print_background aktif (bawaan).
+    save_template_background('transcript', $makeImage($root . '/blanko-transkrip-cetak.png', 827, 1169));
+    $trWithBlanko = active_template('transcript', 'AKUNTANSI');
+    expect(!empty($trWithBlanko['settings']['print_background']), 'Opsi print_background transkrip harus aktif secara bawaan.');
+    $trHtmlWithBlanko = render_transcript_html(sample_template_snapshot($trWithBlanko), false);
+    expect(str_contains($trHtmlWithBlanko, '<img class="blanko-image" src="data:image/png;base64,'), 'HTML PDF transkrip harus memuat gambar blanko.');
+    $trNoBlanko = $trWithBlanko;
+    $trNoBlanko['settings']['print_background'] = false;
+    expect(!str_contains(render_transcript_html(sample_template_snapshot($trNoBlanko), false), '<img class="blanko-image"'), 'Blanko transkrip tidak boleh masuk saat print_background dimatikan.');
+    $trBlankoId = issue_document($id, 'transcript');
+    $trBlankoDoc = find_document($trBlankoId);
+    expect(str_starts_with((string) file_get_contents(document_pdf_file($trBlankoDoc)), '%PDF') && $pageCount((string) file_get_contents(document_pdf_file($trBlankoDoc))) === 1, 'PDF arsip transkrip dengan blanko harus terbentuk 1 halaman.');
+    expect(substr_count(document_blanko_html($trBlankoDoc), 'class="blanko-image"') === 1, 'Simulasi blanko tidak boleh menggandakan gambar latar.');
+    delete_template_background('transcript');
     if (getenv('STIE_KEEP_QA') === '1') {
         $diplomaTarget = dirname(__DIR__) . '/storage/qa-diploma-with-qr.pdf';
         copy(document_pdf_file($diploma), $diplomaTarget);

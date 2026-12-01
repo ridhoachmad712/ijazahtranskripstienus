@@ -78,6 +78,14 @@ function transcript_font_family(): string
     return cambria_installed() ? '"Cambria","Times New Roman",serif' : '"Times New Roman",serif';
 }
 
+function template_background_img_tag(string $kind): string
+{
+    $background = template_background_path($kind);
+    if ($background === null) return '';
+    $mime = (string) array_search(pathinfo($background, PATHINFO_EXTENSION), TEMPLATE_BACKGROUND_TYPES, true);
+    return '<img class="blanko-image" src="data:' . $mime . ';base64,' . base64_encode((string) file_get_contents($background)) . '" alt="">';
+}
+
 // Dokumen terbit digambar ulang dari snapshot penerbitannya di atas pindaian blanko, hanya untuk dilihat di layar.
 function document_blanko_html(array $document): string
 {
@@ -87,10 +95,10 @@ function document_blanko_html(array $document): string
     $html = $document['kind'] === 'diploma'
         ? render_diploma_html($snapshot, $document['qr_token'] ?: null, false)
         : render_transcript_html($snapshot, false);
-    $mime = (string) array_search(pathinfo($background, PATHINFO_EXTENSION), TEMPLATE_BACKGROUND_TYPES, true);
-    $image = '<img class="blanko-image" src="data:' . $mime . ';base64,' . base64_encode((string) file_get_contents($background)) . '" alt="">';
+    $hasBlanko = str_contains($html, 'class="blanko-image"');
+    $image = $hasBlanko ? '' : template_background_img_tag($document['kind']);
     $label = '<div class="blanko-label">Simulasi di atas blanko &middot; jangan dicetak pada blanko asli</div>';
-    $style = '.blanko-image{position:absolute;left:0;top:0;width:100%;height:100%}.blanko-label{position:absolute;right:3mm;bottom:2mm;font:6.5pt Arial,sans-serif;color:#b00020;background:#fff;padding:.6mm 1.5mm;border:.4pt solid #b00020}</style>';
+    $style = ($hasBlanko ? '' : '.blanko-image{position:absolute;left:0;top:0;width:100%;height:100%}') . '.blanko-label{position:absolute;right:3mm;bottom:2mm;z-index:3;font:6.5pt Arial,sans-serif;color:#b00020;background:#fff;padding:.6mm 1.5mm;border:.4pt solid #b00020}</style>';
     return str_replace(['</style>', '<div class="page">'], [$style, '<div class="page">' . $image], preg_replace('#</div></body></html>$#', $label . '</div></body></html>', $html));
 }
 
@@ -418,18 +426,20 @@ function render_transcript_html(array $snapshot, bool $preview): string
         if ($value === '') continue;
         $fieldHtml .= '<div class="field ' . ($classes[$key] ?? '') . '" style="' . h($style) . '">' . h($value) . '</div>';
     }
+    $blanko = !empty($template['print_background']) ? template_background_img_tag('transcript') : '';
     $draft = $preview ? '<div class="draft">PRATINJAU</div>' : '';
     return '<!doctype html><html><head><meta charset="utf-8"><style>
         @page{size:A4 portrait;margin:0}
         html,body{margin:0;padding:0;width:210mm;height:297mm;background:#fff;color:#000}
         body{font-family:' . transcript_font_family() . '}
         .page{position:relative;width:210mm;height:297mm;overflow:hidden}
-        .field{position:absolute;line-height:1.2;white-space:normal;overflow-wrap:break-word}
+        .blanko-image{position:absolute;left:0;top:0;width:210mm;height:297mm;z-index:0}
+        .field{position:absolute;z-index:2;line-height:1.2;white-space:normal;overflow-wrap:break-word}
         .field.block{overflow:hidden}
         .title{font-weight:bold;letter-spacing:.12em;line-height:1}
         .muted{color:#000;letter-spacing:.01em}
         .signer{font-weight:bold;text-decoration:underline}
-        .draft{position:absolute;top:140mm;left:30mm;width:150mm;text-align:center;font:32pt Arial;color:#e6e6e6;z-index:-1}
+        .draft{position:absolute;z-index:1;top:140mm;left:30mm;width:150mm;text-align:center;font:32pt Arial;color:rgba(0,0,0,.08)}
         ' . TRANSCRIPT_BLOCK_CSS . '
-        </style></head><body><div class="page">' . $draft . $fieldHtml . '</div></body></html>';
+        </style></head><body><div class="page">' . $blanko . $draft . $fieldHtml . '</div></body></html>';
 }

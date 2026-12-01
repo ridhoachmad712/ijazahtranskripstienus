@@ -394,10 +394,11 @@
     }
     leaving = true;
   });
+  const opacityKey = `stie-background-opacity-${form.dataset.kind || 'diploma'}`;
   if (backgroundToggle) backgroundToggle.checked = storedPreference('stie-background-visible') !== '0';
-  if (backgroundOpacity) backgroundOpacity.value = storedPreference('stie-background-opacity') || backgroundOpacity.value;
+  if (backgroundOpacity) backgroundOpacity.value = storedPreference(opacityKey) || backgroundOpacity.value;
   backgroundToggle?.addEventListener('change', () => { storePreference('stie-background-visible', backgroundToggle.checked ? '1' : '0'); applyBackground(); });
-  backgroundOpacity?.addEventListener('input', () => { storePreference('stie-background-opacity', backgroundOpacity.value); applyBackground(); });
+  backgroundOpacity?.addEventListener('input', () => { storePreference(opacityKey, backgroundOpacity.value); applyBackground(); });
   applyBackground();
 
   // Tombol "Buka PDF saat ini" membuka tab baru, jadi perubahan tetap dianggap belum tersimpan.
