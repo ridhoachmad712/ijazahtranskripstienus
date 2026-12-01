@@ -17,7 +17,7 @@ function render_pdf(string $kind, array $snapshot, ?string $token = null, bool $
 {
     $html = $kind === 'diploma'
         ? render_diploma_html($snapshot, $token, $preview)
-        : render_transcript_html($snapshot, $preview);
+        : render_transcript_html($snapshot, $preview, $token);
     return pdf_from_html($kind, $html);
 }
 
@@ -94,7 +94,7 @@ function document_blanko_html(array $document): string
     $snapshot = json_decode($document['snapshot_json'], true, 512, JSON_THROW_ON_ERROR);
     $html = $document['kind'] === 'diploma'
         ? render_diploma_html($snapshot, $document['qr_token'] ?: null, false)
-        : render_transcript_html($snapshot, false);
+        : render_transcript_html($snapshot, false, $document['qr_token'] ?: null);
     $hasBlanko = str_contains($html, 'class="blanko-image"');
     $image = $hasBlanko ? '' : template_background_img_tag($document['kind']);
     $label = '<div class="blanko-label">Simulasi di atas blanko &middot; jangan dicetak pada blanko asli</div>';
@@ -394,7 +394,7 @@ const TRANSCRIPT_BLOCK_CSS = '.tr-identity{width:100%;border-collapse:collapse;c
 .s-label{font-size:.92em;font-weight:bold;color:#000}.s-value{font-weight:bold;font-size:1.05em;padding-left:1.4mm;color:#000}
 .tr-thesis{width:100%;border-collapse:collapse;color:#000;border-left:.75pt solid #000;border-right:.75pt solid #000;border-bottom:.85pt solid #000}.tr-thesis td{padding:1.6mm 0;vertical-align:top;color:#000;line-height:1.28}.tr-thesis td.t-label{width:20.5mm;padding-left:2.5mm;font-weight:bold;white-space:nowrap}.tr-thesis td.t-sep{width:3mm;text-align:center;font-weight:bold}.tr-thesis td.t-text{padding-right:3mm;font-style:italic}';
 
-function render_transcript_html(array $snapshot, bool $preview): string
+function render_transcript_html(array $snapshot, bool $preview, ?string $token = null): string
 {
     $template = $snapshot['template']['settings'];
     $values = transcript_field_values($snapshot);
@@ -426,6 +426,15 @@ function render_transcript_html(array $snapshot, bool $preview): string
         if ($value === '') continue;
         $fieldHtml .= '<div class="field ' . ($classes[$key] ?? '') . '" style="' . h($style) . '">' . h($value) . '</div>';
     }
+    $qrHtml = '';
+    $qr = $template['qr'] ?? ['enabled'=>false, 'x'=>14, 'y'=>256, 'size'=>22];
+    if (!$preview && $token && !empty($qr['enabled'])) {
+        $qrStyle = sprintf('left:%smm;top:%smm;width:%smm;height:%smm;', (float) $qr['x'], (float) $qr['y'], (float) $qr['size'], (float) $qr['size']);
+        $qrHtml = '<img alt="QR verifikasi" class="qr" style="' . h($qrStyle) . '" src="' . h(qr_data_uri($token)) . '">';
+    } elseif ($preview) {
+        $qrStyle = sprintf('left:%smm;top:%smm;width:%smm;height:%smm;', (float) $qr['x'], (float) $qr['y'], (float) $qr['size'], (float) $qr['size']);
+        $qrHtml = '<div class="qr qr-preview" style="' . h($qrStyle) . '">PANDUAN QR</div>';
+    }
     $blanko = !empty($template['print_background']) ? template_background_img_tag('transcript') : '';
     $draft = $preview ? '<div class="draft">PRATINJAU</div>' : '';
     return '<!doctype html><html><head><meta charset="utf-8"><style>
@@ -436,10 +445,12 @@ function render_transcript_html(array $snapshot, bool $preview): string
         .blanko-image{position:absolute;left:0;top:0;width:210mm;height:297mm;z-index:0}
         .field{position:absolute;z-index:2;line-height:1.2;white-space:normal;overflow-wrap:break-word}
         .field.block{overflow:hidden}
+        .qr{position:absolute;z-index:2}
+        .qr-preview{box-sizing:border-box;border:.5pt dashed #555;color:#555;font:8pt Arial;display:table;text-align:center;line-height:1}
         .title{font-weight:bold;letter-spacing:.12em;line-height:1}
         .muted{color:#000;letter-spacing:.01em}
         .signer{font-weight:bold;text-decoration:underline}
         .draft{position:absolute;z-index:1;top:140mm;left:30mm;width:150mm;text-align:center;font:32pt Arial;color:rgba(0,0,0,.08)}
         ' . TRANSCRIPT_BLOCK_CSS . '
-        </style></head><body><div class="page">' . $blanko . $draft . $fieldHtml . '</div></body></html>';
+        </style></head><body><div class="page">' . $blanko . $draft . $fieldHtml . $qrHtml . '</div></body></html>';
 }

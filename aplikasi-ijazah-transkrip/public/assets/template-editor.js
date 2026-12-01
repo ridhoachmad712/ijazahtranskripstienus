@@ -178,9 +178,10 @@
         qrNote.hidden = !collisions.length;
       }
       if (inspectorQrNote) {
+        const docLabel = form.dataset.kind === 'transcript' ? 'transkrip' : 'ijazah';
         inspectorQrNote.textContent = enabled
-          ? 'QR aktif: area ini akan dicetak pada ijazah final.'
-          : 'QR belum dicetak pada ijazah final. Centang "Cetak QR pada ijazah final" di formulir setelah posisinya disetujui.';
+          ? `QR aktif: area ini akan dicetak pada ${docLabel} final.`
+          : `QR belum dicetak pada ${docLabel} final. Centang "Cetak QR pada ${docLabel} final" di formulir setelah posisinya disetujui.`;
       }
     }
     syncInspector();

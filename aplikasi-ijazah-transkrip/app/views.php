@@ -195,8 +195,8 @@ function graduate_detail_page(array $graduate): void
     echo '<div class="card mb-3" id="nilai"><div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3"><div><h2 class="h6 mb-1">Mata kuliah dan nilai</h2><div class="small text-secondary">' . count($grades) . ' mata kuliah · ' . h(format_number($summary['credits'])) . ' SKS · IPK hitung ' . ($summary['gpa'] !== null ? h(number_format($summary['gpa'], 2, ',', '.')) : '—') . ($match === null ? ' · SKS/IPK resmi belum diisi' : ($match ? ' · <span class="text-success">cocok dengan data resmi</span>' : ' · <span class="text-danger">belum cocok dengan data resmi</span>')) . '</div></div><a class="btn btn-outline-secondary" href="' . h(route_url('grade-sheet', ['id'=>$id])) . '">' . ($gradesLocked ? 'Lihat nilai' : 'Isi nilai') . '</a></div></div>';
     echo '<div class="card"><div class="card-body"><h2 class="h6 mb-3">Riwayat dokumen</h2><div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Jenis</th><th>Nomor</th><th>Status</th><th>Terbit</th><th>Tindakan</th></tr></thead><tbody>';
     foreach ($docs as $doc) {
-        echo '<tr><td>' . ($doc['kind']==='diploma'?'Ijazah':'Transkrip') . '</td><td>' . h($doc['document_number']) . '</td><td>' . status_badge($doc['status']) . '</td><td>' . h($doc['issued_at']) . ($doc['kind'] === 'diploma' && $doc['qr_token'] ? '<div class="small text-secondary">' . ((int) $doc['verify_count'] ? 'QR dipindai ' . (int) $doc['verify_count'] . '× · terakhir ' . h($doc['last_verified_at']) : 'QR belum pernah dipindai') . '</div>' : '') . '</td><td><div class="d-flex flex-wrap gap-2"><a class="btn btn-sm btn-outline-secondary" href="' . h(route_url('download',['id'=>$doc['id']])) . '">PDF</a>' . (template_background_path($doc['kind']) !== null ? '<a class="btn btn-sm btn-outline-secondary" target="_blank" href="' . h(route_url('document-blanko', ['id'=>$doc['id']])) . '" title="Dokumen terbit digambar di atas pindaian blanko, hanya untuk dicek di layar">Lihat di blanko</a>' : '<span class="d-inline-block" tabindex="0" title="Unggah latar blanko ' . ($doc['kind'] === 'diploma' ? 'ijazah' : 'transkrip') . ' di menu Template lebih dahulu"><button class="btn btn-sm btn-outline-secondary" type="button" disabled>Lihat di blanko</button></span>');
-        if ($doc['kind']==='diploma' && $doc['qr_token']) echo '<a class="btn btn-sm btn-outline-secondary" target="_blank" href="' . h(route_url('verify',['t'=>$doc['qr_token']])) . '">Verifikasi</a>';
+        echo '<tr><td>' . ($doc['kind']==='diploma'?'Ijazah':'Transkrip') . '</td><td>' . h($doc['document_number']) . '</td><td>' . status_badge($doc['status']) . '</td><td>' . h($doc['issued_at']) . ($doc['qr_token'] ? '<div class="small text-secondary">' . ((int) $doc['verify_count'] ? 'QR dipindai ' . (int) $doc['verify_count'] . '× · terakhir ' . h($doc['last_verified_at']) : 'QR belum pernah dipindai') . '</div>' : '') . '</td><td><div class="d-flex flex-wrap gap-2"><a class="btn btn-sm btn-outline-secondary" href="' . h(route_url('download',['id'=>$doc['id']])) . '">PDF</a>' . (template_background_path($doc['kind']) !== null ? '<a class="btn btn-sm btn-outline-secondary" target="_blank" href="' . h(route_url('document-blanko', ['id'=>$doc['id']])) . '" title="Dokumen terbit digambar di atas pindaian blanko, hanya untuk dicek di layar">Lihat di blanko</a>' : '<span class="d-inline-block" tabindex="0" title="Unggah latar blanko ' . ($doc['kind'] === 'diploma' ? 'ijazah' : 'transkrip') . ' di menu Template lebih dahulu"><button class="btn btn-sm btn-outline-secondary" type="button" disabled>Lihat di blanko</button></span>');
+        if ($doc['qr_token']) echo '<a class="btn btn-sm btn-outline-secondary" target="_blank" href="' . h(route_url('verify',['t'=>$doc['qr_token']])) . '">Verifikasi</a>';
         if ($doc['status']==='issued') echo '<form class="d-flex gap-1" method="post" action="' . h(route_url('revoke')) . '">' . csrf_field() . '<input type="hidden" name="id" value="' . (int) $doc['id'] . '"><input class="form-control form-control-sm" name="reason" aria-label="Alasan pembatalan" placeholder="Alasan pembatalan" required><button class="btn btn-sm btn-outline-danger" type="submit" onclick="return confirm(\'Batalkan dokumen terbit ini?\')">Batalkan</button></form>';
         echo '</div></td></tr>';
     }
@@ -375,11 +375,10 @@ function template_edit_page(array $template, string $previewProgram): void
         echo '<div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="print_background" name="print_background"' . (!empty($settings['print_background']) ? ' checked' : '') . '><label class="form-check-label" for="print_background">Sertakan blanko transkrip pada hasil PDF (pratinjau &amp; dokumen unduhan)</label></div>';
     }
     echo '</div></div>';
-    if ($isDiploma) {
-        echo '<div class="card mb-3" id="qr-placement"><div class="card-body"><h2 class="h6">Lokasi QR verifikasi</h2><p class="small text-secondary">Kotak panduan QR selalu terlihat pada editor. Geser kotaknya di kertas atau isi koordinat dan ukuran di bawah.</p><div class="row g-2">';
-        foreach (['x'=>'X (mm)','y'=>'Y (mm)','size'=>'Ukuran (mm)'] as $part => $label) echo '<div class="col-4"><label class="form-label small" for="qr_' . $part . '">' . $label . '</label><input class="form-control form-control-sm" id="qr_' . $part . '" type="number" min="0" step="0.1" name="qr[' . $part . ']" value="' . h($settings['qr'][$part]) . '" required></div>';
-        echo '</div><div class="form-check mt-3"><input class="form-check-input" type="checkbox" id="qr_enabled" name="qr_enabled"' . (!empty($settings['qr']['enabled']) ? ' checked' : '') . '><label class="form-check-label" for="qr_enabled">Cetak QR pada ijazah final</label></div><div class="form-text">Biarkan tidak dicentang sampai posisi QR disetujui setelah uji blanko fisik.</div></div></div>';
-    }
+    $docLabel = $isDiploma ? 'ijazah' : 'transkrip';
+    echo '<div class="card mb-3" id="qr-placement"><div class="card-body"><h2 class="h6">Lokasi QR verifikasi</h2><p class="small text-secondary">Kotak panduan QR selalu terlihat pada editor. Geser kotaknya di kertas atau isi koordinat dan ukuran di bawah.</p><div class="row g-2">';
+    foreach (['x'=>'X (mm)','y'=>'Y (mm)','size'=>'Ukuran (mm)'] as $part => $label) echo '<div class="col-4"><label class="form-label small" for="qr_' . $part . '">' . $label . '</label><input class="form-control form-control-sm" id="qr_' . $part . '" type="number" min="0" step="0.1" name="qr[' . $part . ']" value="' . h($settings['qr'][$part]) . '" required></div>';
+    echo '</div><div class="form-check mt-3"><input class="form-check-input" type="checkbox" id="qr_enabled" name="qr_enabled"' . (!empty($settings['qr']['enabled']) ? ' checked' : '') . '><label class="form-check-label" for="qr_enabled">Cetak QR pada ' . $docLabel . ' final</label></div><div class="form-text">' . ($isDiploma ? 'Biarkan tidak dicentang sampai posisi QR disetujui setelah uji blanko fisik.' : 'Saat dicentang, kode QR verifikasi ikut tercetak pada PDF transkrip yang diterbitkan.') . '</div></div></div>';
     echo '<div class="card mb-3" id="text-position-settings"><div class="card-body"><h2 class="h6 mb-2">Posisi bagian pada blanko</h2><p class="small text-secondary mb-3">Cara tercepat: klik bagian pada pratinjau lalu atur di panel atas kertas. Daftar ini membantu memilih bidang yang sulit diklik, misalnya bidang kosong.</p>';
     $firstField = array_key_first($settings['fields']);
     $listedFields = [];
@@ -425,7 +424,7 @@ function template_edit_page(array $template, string $previewProgram): void
     }
     $backgroundTools .= '</div>';
     $backgroundImage = $backgroundPath !== null ? '<img class="sheet-background" id="sheet-background" src="' . h(route_url('template-background', ['kind'=>$kind, 'v'=>filemtime($backgroundPath)])) . '" alt="" aria-hidden="true">' : '';
-    $help = ['Klik ' . ($isDiploma ? 'teks atau kotak QR' : 'teks, blok identitas, atau tabel nilai') . ' pada kertas, lalu atur posisi, lebar, ukuran huruf, perataan, dan isinya di panel atas kertas.',
+    $help = ['Klik ' . ($isDiploma ? 'teks atau kotak QR' : 'teks, blok identitas, tabel nilai, atau kotak QR') . ' pada kertas, lalu atur posisi, lebar, ukuran huruf, perataan, dan isinya di panel atas kertas.',
         'Geser dengan mouse untuk memindahkan. Saat grid aktif, bagian yang digeser menempel ke garis 10 mm dan ke tengah halaman.',
         'Tombol panah menggeser 1 mm; tahan Shift untuk 0,1 mm.'];
     if (!$isDiploma) $help[] = 'Tabel nilai dibagi dua kolom sama banyak. Atur tinggi baris sesuai selera; jika tabel tidak muat di tinggi area, tinggi baris lalu ukuran huruf diperkecil otomatis agar transkrip tetap satu lembar.';
@@ -440,7 +439,7 @@ function template_edit_page(array $template, string $previewProgram): void
     echo '</nav>';
     echo '<div class="editor-toolbar"><div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" id="toggle-grid" checked><label class="form-check-label small" for="toggle-grid">Grid 10 mm + magnet</label></div><button class="btn btn-sm btn-outline-secondary" type="button" id="toggle-zoom" aria-pressed="false">Perbesar pratinjau</button><details class="editor-help"><summary aria-label="Bantuan editor" title="Bantuan">?</summary><div class="editor-help-body small"><ul><li>' . implode('</li><li>', array_map('h', $help)) . '</li></ul></div></details></div>' . $backgroundTools;
     echo '<div class="field-inspector" id="field-inspector"><div class="field-inspector-empty" id="inspector-empty">Klik bagian mana pun pada kertas untuk mengaturnya di sini.</div><div id="inspector-body" hidden><div class="field-inspector-head"><strong id="inspector-label"></strong><span id="alignment-status" class="small text-secondary" role="status"></span></div><div class="field-inspector-grid"><label>X dari kiri (mm)<input class="form-control form-control-sm" type="number" step="0.1" data-inspect="x"></label><label>Y dari atas (mm)<input class="form-control form-control-sm" type="number" step="0.1" data-inspect="y"></label><label><span id="inspector-width-label">Lebar (mm)</span><input class="form-control form-control-sm" type="number" step="0.1" data-inspect="w"></label><label data-inspect-wrap="pt">Huruf (pt)<input class="form-control form-control-sm" type="number" step="0.5" data-inspect="pt"></label><div data-inspect-wrap="align"><span class="inspector-caption">Perataan</span><div class="btn-group btn-group-sm" role="group" aria-label="Perataan teks"><button class="btn btn-outline-secondary" type="button" data-align="left">Kiri</button><button class="btn btn-outline-secondary" type="button" data-align="center">Tengah</button><button class="btn btn-outline-secondary" type="button" data-align="right">Kanan</button></div></div></div><div class="field-inspector-grid mt-2" data-inspect-wrap="h"><label>Tinggi area maksimal (mm)<input class="form-control form-control-sm" type="number" step="0.5" data-inspect="h"></label><label data-inspect-wrap="row">Tinggi baris (mm)<input class="form-control form-control-sm" type="number" step="0.1" min="3" max="20" data-inspect="row"></label></div><label class="field-inspector-text" data-inspect-wrap="text">Isi teks<input class="form-control form-control-sm" data-inspect="text"></label><div class="small text-secondary mt-2" data-inspect-wrap="auto">Isi bidang ini diambil otomatis dari data lulusan.</div><div class="small text-secondary mt-2" data-inspect-wrap="fit" id="inspector-fit-note"></div><div class="small text-secondary mt-2" data-inspect-wrap="qr" id="inspector-qr-note"></div></div></div>';
-    if ($isDiploma) echo '<p id="qr-preview-note" class="small text-danger mb-2" role="status" hidden></p>';
+    echo '<p id="qr-preview-note" class="small text-danger mb-2" role="status" hidden></p>';
     echo '<div class="preview-stage" id="preview-stage"><div class="diploma-sheet sheet-' . h($kind) . '" id="diploma-sheet" data-page-w="' . $page['w'] . '" data-page-h="' . $page['h'] . '" style="width:' . $page['w'] . 'mm;height:' . $page['h'] . 'mm' . ($isDiploma ? '' : ';font-family:' . h(transcript_font_family())) . '">' . $backgroundImage . sheet_grid_svg($page['w'], $page['h']);
     foreach ($settings['fields'] as $key => $field) {
         if (!$isDiploma && $key === 'number') continue;
@@ -454,19 +453,20 @@ function template_edit_page(array $template, string $previewProgram): void
         $style = $isDiploma ? '' : ['title'=>' canvas-title', 'number'=>' canvas-muted', 'program_accreditation'=>' canvas-muted', 'signer_name'=>' canvas-signer'][$key] ?? '';
         echo '<div class="canvas-field' . ($value === '' ? ' canvas-empty' : '') . $style . '"' . $common . '>' . h($value === '' ? '[' . $field['label'] . ' belum diisi]' : $value) . '</div>';
     }
-    if ($isDiploma) echo '<div class="canvas-qr" id="canvas-qr" tabindex="0" role="button" aria-label="Geser area QR" title="Panduan lokasi QR; drag untuk memindahkan">QR</div>';
+    echo '<div class="canvas-qr" id="canvas-qr" tabindex="0" role="button" aria-label="Geser area QR" title="Panduan lokasi QR; drag untuk memindahkan">QR</div>';
     echo '</div></div><div class="d-flex flex-wrap gap-2 align-items-center mt-3"><button class="btn btn-sm btn-outline-secondary" type="submit" form="template-form" formaction="' . h(route_url('template-live-preview')) . '" formtarget="_blank" formnovalidate>Buka PDF saat ini</button><span class="small text-secondary">PDF dibuat saat tombol diklik untuk kalibrasi cetak.</span></div>';
-    echo '</div></div></div></div><style>' . TRANSCRIPT_BLOCK_CSS . '</style><script src="assets/template-editor.js?v=14" defer></script>';
+    echo '</div></div></div></div><style>' . TRANSCRIPT_BLOCK_CSS . '</style><script src="assets/template-editor.js?v=15" defer></script>';
     page_footer();
 }
 function verify_page(?array $document): void
 {
     header('Cache-Control: no-store, no-cache, must-revalidate, private');
     header('X-Robots-Tag: noindex, nofollow');
-    page_header('Verifikasi ijazah', '', true);
-    echo '<div class="verify-shell"><div class="verify-brand"><span class="brand-mark">SN</span><div><strong>STIE Nusantara Makassar</strong><span>Layanan verifikasi ijazah</span></div></div>';
+    $isTranscript = ($document['kind'] ?? '') === 'transcript';
+    page_header($isTranscript ? 'Verifikasi transkrip nilai' : 'Verifikasi ijazah', '', true);
+    echo '<div class="verify-shell"><div class="verify-brand"><span class="brand-mark">SN</span><div><strong>STIE Nusantara Makassar</strong><span>' . ($isTranscript ? 'Layanan verifikasi transkrip nilai' : 'Layanan verifikasi ijazah') . '</span></div></div>';
     if (!$document) {
-        echo '<section class="verify-card"><div class="verify-status verify-status-unknown"><span class="verify-icon" aria-hidden="true">?</span><div><h1>Data tidak ditemukan</h1><p>Kode QR ini tidak terdaftar sebagai ijazah STIE Nusantara Makassar.</p></div></div><div class="verify-body"><p class="mb-0">Pastikan QR dipindai langsung dari ijazah asli. Jika data tetap tidak ditemukan, konfirmasikan keaslian dokumen kepada kampus.</p></div></section>';
+        echo '<section class="verify-card"><div class="verify-status verify-status-unknown"><span class="verify-icon" aria-hidden="true">?</span><div><h1>Data tidak ditemukan</h1><p>Kode QR ini tidak terdaftar sebagai dokumen resmi STIE Nusantara Makassar.</p></div></div><div class="verify-body"><p class="mb-0">Pastikan QR dipindai langsung dari dokumen asli. Jika data tetap tidak ditemukan, konfirmasikan keaslian dokumen kepada kampus.</p></div></section>';
     } else {
         $snapshot = json_decode($document['snapshot_json'], true, 512, JSON_THROW_ON_ERROR);
         $graduate = $snapshot['graduate'];
@@ -475,27 +475,47 @@ function verify_page(?array $document): void
         $degree = trim((string) ($snapshot['template']['settings']['texts']['degree'] ?? ($program['degree'] ?? '')));
         echo '<section class="verify-card">';
         if ($active) {
-            echo '<div class="verify-status verify-status-valid"><span class="verify-icon" aria-hidden="true">✓</span><div><h1>Ijazah tercatat sah</h1><p>Ijazah ini tercatat diterbitkan oleh STIE Nusantara Makassar.</p></div></div>';
+            echo '<div class="verify-status verify-status-valid"><span class="verify-icon" aria-hidden="true">✓</span><div><h1>' . ($isTranscript ? 'Transkrip nilai tercatat sah' : 'Ijazah tercatat sah') . '</h1><p>' . ($isTranscript ? 'Transkrip nilai ini tercatat diterbitkan oleh STIE Nusantara Makassar.' : 'Ijazah ini tercatat diterbitkan oleh STIE Nusantara Makassar.') . '</p></div></div>';
         } else {
             $replacement = replacement_document((int) $document['id']);
-            echo '<div class="verify-status verify-status-revoked"><span class="verify-icon" aria-hidden="true">✕</span><div><h1>Ijazah ini telah dibatalkan</h1><p>Dibatalkan pada ' . h(format_date_id(substr((string) $document['revoked_at'], 0, 10))) . ' dan tidak berlaku lagi.' . ($replacement ? ' Telah diganti dengan ijazah nomor <strong>' . h($replacement['document_number']) . '</strong>.' : '') . '</p></div></div>';
+            $replacementNote = $replacement
+                ? ($isTranscript ? ' Telah diterbitkan transkrip pengganti untuk ijazah nomor <strong>' . h($replacement['document_number']) . '</strong>.' : ' Telah diganti dengan ijazah nomor <strong>' . h($replacement['document_number']) . '</strong>.')
+                : '';
+            echo '<div class="verify-status verify-status-revoked"><span class="verify-icon" aria-hidden="true">✕</span><div><h1>' . ($isTranscript ? 'Transkrip nilai ini telah dibatalkan' : 'Ijazah ini telah dibatalkan') . '</h1><p>Dibatalkan pada ' . h(format_date_id(substr((string) $document['revoked_at'], 0, 10))) . ' dan tidak berlaku lagi.' . $replacementNote . '</p></div></div>';
         }
-        $rows = [
-            'Nama lulusan' => $graduate['name'],
-            'NIM' => mask_nim((string) $graduate['nim']),
-            'Program studi' => $program['label'] ?? $graduate['program_code'],
-            'Gelar' => $degree,
-            'Tanggal lulus' => format_date_id((string) ($graduate['graduation_date'] ?? '')),
-            'Nomor ijazah nasional' => $document['document_number'],
-            'Tanggal terbit' => format_date_id((string) $graduate['issue_date']),
-        ];
+        if ($isTranscript) {
+            $official = has_official_totals($graduate);
+            $credits = $official ? (float) $graduate['official_credits'] : (float) ($snapshot['summary']['credits'] ?? 0);
+            $gpa = $official ? (float) $graduate['official_gpa'] : ($snapshot['summary']['gpa'] ?? null);
+            $rows = [
+                'Nama lulusan' => $graduate['name'],
+                'NIM' => mask_nim((string) $graduate['nim']),
+                'Program studi' => $program['label'] ?? $graduate['program_code'],
+                'Gelar' => $degree,
+                'Tanggal yudisium' => format_date_id((string) ($graduate['graduation_date'] ?? '')),
+                'Jumlah SKS' => format_credits($credits),
+                'IPK' => $gpa === null ? '' : number_format((float) $gpa, 2, ',', '.'),
+                'Nomor ijazah nasional' => $document['document_number'],
+                'Tanggal terbit' => format_date_id((string) $graduate['issue_date']),
+            ];
+        } else {
+            $rows = [
+                'Nama lulusan' => $graduate['name'],
+                'NIM' => mask_nim((string) $graduate['nim']),
+                'Program studi' => $program['label'] ?? $graduate['program_code'],
+                'Gelar' => $degree,
+                'Tanggal lulus' => format_date_id((string) ($graduate['graduation_date'] ?? '')),
+                'Nomor ijazah nasional' => $document['document_number'],
+                'Tanggal terbit' => format_date_id((string) $graduate['issue_date']),
+            ];
+        }
         echo '<dl class="verify-body verify-details">';
         foreach ($rows as $label => $value) {
             if (trim((string) $value) === '') continue;
             echo '<div><dt>' . h($label) . '</dt><dd' . ($label === 'Nama lulusan' ? ' class="verify-name"' : '') . '>' . h($value) . '</dd></div>';
         }
         echo '</dl></section>';
-        echo '<section class="verify-guide"><h2>Cara memeriksa</h2><p>Cocokkan nama, nomor ijazah, dan tanggal di atas dengan ijazah fisik. NIM sengaja disamarkan sebagian. Jika ada perbedaan, konfirmasikan kepada kampus sebelum menerima dokumen. Nomor ijazah nasional juga dapat diperiksa melalui <a href="https://pisn.kemdiktisaintek.go.id/" rel="noopener" target="_blank">PISN</a>.</p></section>';
+        echo '<section class="verify-guide"><h2>Cara memeriksa</h2><p>Cocokkan nama, nomor ijazah, dan ' . ($isTranscript ? 'jumlah SKS serta IPK' : 'tanggal') . ' di atas dengan ' . ($isTranscript ? 'transkrip fisik' : 'ijazah fisik') . '. NIM sengaja disamarkan sebagian. Jika ada perbedaan, konfirmasikan kepada kampus sebelum menerima dokumen. Nomor ijazah nasional juga dapat diperiksa melalui <a href="https://pisn.kemdiktisaintek.go.id/" rel="noopener" target="_blank">PISN</a>.</p></section>';
     }
     $contact = trim((string) (app_config()['verify_contact'] ?? ''));
     if ($contact !== '') echo '<section class="verify-guide"><h2>Kontak kampus</h2><p>' . h($contact) . '</p></section>';

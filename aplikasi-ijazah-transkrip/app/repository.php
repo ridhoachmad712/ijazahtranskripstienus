@@ -80,6 +80,7 @@ function default_transcript_settings(string $program): array
             'signer_name' => ['label'=>'Nama penandatangan','x'=>118,'y'=>280,'w'=>80,'pt'=>10.5,'align'=>'center'],
             'signer_nidn' => ['label'=>'NIDN penandatangan','x'=>118,'y'=>285,'w'=>80,'pt'=>9,'align'=>'center'],
         ],
+        'qr' => ['enabled'=>true,'x'=>14,'y'=>256,'size'=>22],
         'show_thesis' => true,
         'print_background' => true,
     ];
@@ -577,9 +578,10 @@ function template_settings_from_source(array $current, array $source): array
         $settings['fields'][$key]['align'] = $align;
     }
     if (isset($settings['qr'])) {
-        $settings['qr']['enabled'] = isset($source['qr_enabled']);
+        $settings['qr']['enabled'] = isset($source['qr']) ? isset($source['qr_enabled']) : (bool) ($settings['qr']['enabled'] ?? false);
         foreach (['x','y','size'] as $part) {
-            $value = filter_var($source['qr'][$part] ?? null, FILTER_VALIDATE_FLOAT);
+            $rawQr = $source['qr'][$part] ?? (!isset($source['qr']) ? $settings['qr'][$part] : null);
+            $value = filter_var($rawQr, FILTER_VALIDATE_FLOAT);
             if ($value === false || $value < 0 || $value > ($part === 'y' ? $page['h'] : $page['w'])) throw new DomainException('Posisi QR tidak valid.');
             $settings['qr'][$part] = (float) $value;
         }
@@ -684,7 +686,7 @@ function find_document(int $id): ?array
 
 function find_document_by_token(string $token): ?array
 {
-    $stmt = db()->prepare('SELECT * FROM documents WHERE qr_token=? AND kind=\'diploma\'');
+    $stmt = db()->prepare('SELECT * FROM documents WHERE qr_token=?');
     $stmt->execute([$token]);
     return $stmt->fetch() ?: null;
 }
@@ -729,7 +731,7 @@ function issue_document(int $graduateId, string $kind): int
     if ($kind === 'transcript' && trim((string) ($template['settings']['texts']['signer_name'] ?? '')) === '') throw new DomainException('Nama penandatangan transkrip belum diisi di template.');
     if ($kind === 'diploma' && (($template['settings']['texts']['left_name'] ?? '') === '' || ($template['settings']['texts']['right_name'] ?? '') === '')) throw new DomainException('Nama kedua penandatangan ijazah belum diisi di template.');
     if ($kind === 'diploma' && trim((string) ($template['settings']['texts']['program_accreditation'] ?? '')) === '') throw new DomainException('Redaksi akreditasi program studi belum diisi di template ijazah.');
-    if ($kind === 'diploma' && !empty($template['settings']['qr']['enabled']) && ($problem = qr_base_url_problem((string) app_config()['base_url'])) !== null) throw new DomainException($problem . ' Ijazah dengan QR belum dapat diterbitkan.');
+    if (!empty($template['settings']['qr']['enabled']) && ($problem = qr_base_url_problem((string) app_config()['base_url'])) !== null) throw new DomainException($problem . ' ' . ($kind === 'diploma' ? 'Ijazah' : 'Transkrip') . ' dengan QR belum dapat diterbitkan.');
     $db = db();
     $db->beginTransaction();
     $pdfPath = null;
@@ -744,7 +746,7 @@ function issue_document(int $graduateId, string $kind): int
         $replaced->execute([$graduateId, $kind]);
         $replacesId = $replaced->fetchColumn() ?: null;
         $snapshot = ['graduate'=>$graduate, 'grades'=>$grades, 'template'=>$template, 'summary'=>grade_summary($grades)];
-        $token = $kind === 'diploma' ? bin2hex(random_bytes(24)) : null;
+        $token = bin2hex(random_bytes(24));
         $stmt = $db->prepare('INSERT INTO documents(graduate_id,kind,document_number,status,template_id,snapshot_json,qr_token,issued_at,replaces_id) VALUES(?,?,?,\'issued\',?,?,?,?,?)');
         $stmt->execute([$graduateId,$kind,$number,$template['id'],json_encode($snapshot,JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),$token,now_local(),$replacesId]);
         $id = (int) $db->lastInsertId();
