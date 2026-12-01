@@ -134,11 +134,18 @@
       const heightInput = fieldInput(key, 'h');
       Object.assign(node.style, {
         left: `${x * mmPx}px`, top: `${y * mmPx}px`, width: `${width * mmPx}px`,
-        height: heightInput ? `${numberValue(heightInput, 10) * mmPx}px` : '',
+        height: heightInput && !node.dataset.fit ? `${numberValue(heightInput, 10) * mmPx}px` : '',
         fontSize: `${points * 96 / 72}px`, textAlign: align,
       });
       if (node.classList.contains('canvas-block')) {
-        if (node.dataset.fit) fitBlock(node, points, numberValue(fieldInput(key, 'row'), 0));
+        const thesisRow = node.querySelector('.tr-thesis');
+        const summaryRow = node.querySelector('.tr-summary');
+        const showThesis = form.elements.namedItem('show_thesis');
+        if (thesisRow && showThesis) {
+          thesisRow.hidden = !showThesis.checked;
+          summaryRow?.classList.toggle('has-thesis', showThesis.checked);
+        }
+        if (node.dataset.fit) fitBlock(node, points, numberValue(fieldInput(key, 'row'), 0), numberValue(heightInput, 145) * mmPx);
         return;
       }
       const textInput = textInputFor(key);
@@ -180,9 +187,10 @@
   }
 
   // Sama seperti PDF: jika tabel tidak muat, tinggi baris diturunkan lebih dahulu, baru ukuran huruf.
-  function fitBlock(node, points, wantedRow) {
+  function fitBlock(node, points, wantedRow, maxGradesPx) {
     const cells = [...node.querySelectorAll('.tr-grades th, .tr-grades td')];
-    const overflowing = () => node.scrollHeight > node.clientHeight + 1;
+    const wrap = node.querySelector('.tr-grades-wrap') || node;
+    const overflowing = () => wrap.offsetHeight > maxGradesPx + 1;
     const apply = (size, row) => {
       node.style.fontSize = `${size * 96 / 72}px`;
       cells.forEach((cell) => { cell.style.height = row > 0 ? `${row}mm` : ''; });
