@@ -142,17 +142,26 @@ function sample_transcript_grades(string $program): array
     }
     return $grades;
 }
+// Gelar prodi ditambahkan ke nama, kecuali nama di data lulusan sudah diakhiri gelar itu (misalnya "..., S.M." atau "... SM").
+function name_with_degree(string $name, string $suffix): string
+{
+    $name = trim($name);
+    $parts = array_filter(preg_split('/[.\s]+/', $suffix) ?: [], 'strlen');
+    if (!$parts) return $name;
+    $pattern = '/(?:^|[,\s])' . implode('\.?\s*', array_map(static fn($part) => preg_quote($part, '/'), $parts)) . '\.?\s*$/iu';
+    return preg_match($pattern, $name) ? $name : $name . ', ' . $suffix;
+}
+
 function diploma_field_values(array $snapshot): array
 {
     $graduate = $snapshot['graduate'];
     $texts = $snapshot['template']['settings']['texts'];
     $program = programs()[$graduate['program_code']] ?? ['suffix'=>''];
-    $suffix = $program['suffix'] ? ', ' . $program['suffix'] : '';
     return [
         'number' => 'Nomor Ijazah Nasional : ' . $graduate['diploma_number'],
         'institution_accreditation' => $texts['institution_accreditation'],
         'opening' => $texts['opening'],
-        'name' => $graduate['name'] . $suffix,
+        'name' => name_with_degree((string) $graduate['name'], (string) $program['suffix']),
         'identity' => 'Lahir di ' . $graduate['birth_place'] . ', ' . format_date_id($graduate['birth_date']) . ' | NIM : ' . $graduate['nim'],
         'study' => $texts['study'],
         'program' => $texts['program'],

@@ -415,6 +415,13 @@ try {
     expect(transcript_name_style($mediumName['name'], $identityField) === ' style="white-space:nowrap"', 'Nama sedang harus satu baris tanpa diperkecil.');
     expect(preg_match('#^ style="white-space:nowrap;font-size:0\.\d+em"$#', transcript_name_style($longName['name'], $identityField)) === 1, 'Nama panjang harus diperkecil agar satu baris.');
     expect(transcript_name_style($tooLongName['name'], $identityField) === '' && transcript_name_fits($mediumName) && !transcript_name_fits($tooLongName), 'Nama yang tidak muat harus terdeteksi untuk diberi peringatan.');
+    // Gelar prodi tidak dicetak dua kali bila nama di data lulusan sudah memuat gelarnya.
+    foreach (['Muh Fadhil Hasjuddin, S.M.' => 'Muh Fadhil Hasjuddin, S.M.', 'Muh Fadhil Hasjuddin S. M' => 'Muh Fadhil Hasjuddin S. M', 'Muh Fadhil Hasjuddin' => 'Muh Fadhil Hasjuddin, S.M.', 'Qasm' => 'Qasm, S.M.'] as $input => $expected) {
+        expect(name_with_degree($input, 'S.M.') === $expected, 'Gelar pada nama "' . $input . '" tidak sesuai.');
+    }
+    $doubleSnapshot = sample_template_snapshot(active_template('diploma', 'MANAJEMEN'));
+    $doubleSnapshot['graduate']['name'] = 'Muh Fadhil Hasjuddin, S.M.';
+    expect(substr_count(render_diploma_html($doubleSnapshot, null, true), 'S.M., S.M.') === 0, 'Gelar ijazah tercetak dua kali.');
     if (getenv('STIE_KEEP_QA') === '1') {
         $diplomaTarget = dirname(__DIR__) . '/storage/qa-diploma-with-qr.pdf';
         copy(document_pdf_file($diploma), $diplomaTarget);
