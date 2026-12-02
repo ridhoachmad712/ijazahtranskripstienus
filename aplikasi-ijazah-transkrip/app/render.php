@@ -222,12 +222,33 @@ function format_credits(float $credits): string
     return floor($credits) == $credits ? number_format($credits, 0, ',', '.') : rtrim(rtrim(number_format($credits, 2, ',', '.'), '0'), ',');
 }
 
-function transcript_identity_html(array $graduate): string
+const IDENTITY_NAME_MIN_PT = 7.0;
+
+// Nama dicetak satu baris: huruf nama diperkecil bila perlu agar blok identitas tidak memanjang dan menimpa bagian di bawahnya.
+function transcript_name_style(string $name, array $field): string
+{
+    $pt = (float) $field['pt'];
+    $width = (float) $field['w'] * 0.34 - 0.5;
+    $fitted = $pt;
+    while ($fitted > IDENTITY_NAME_MIN_PT && text_width_mm($name, $fitted, true) > $width) $fitted -= 0.25;
+    if (text_width_mm($name, $fitted, true) > $width) return '';
+    return ' style="white-space:nowrap' . ($fitted < $pt ? ';font-size:' . round($fitted / $pt, 3) . 'em' : '') . '"';
+}
+
+// Nama yang tetap tidak muat satu baris walau sudah 7 pt akan terbungkus dan dapat menimpa bagian di bawah blok identitas.
+function transcript_name_fits(array $graduate): bool
+{
+    $template = active_template('transcript', (string) $graduate['program_code']);
+    return $template === null || transcript_name_style((string) $graduate['name'], $template['settings']['fields']['identity']) !== '';
+}
+
+function transcript_identity_html(array $graduate, ?array $field = null): string
 {
     $program = programs()[$graduate['program_code']]['label'] ?? $graduate['program_code'];
     $ttl = trim($graduate['birth_place'] . ', ' . format_date_id((string) $graduate['birth_date']), ', ');
+    $nameStyle = $field !== null ? transcript_name_style((string) $graduate['name'], $field) : '';
     $row = static fn(string $l1, string $v1, string $l2, string $v2, bool $boldLeft = false) => '<tr>'
-        . '<td class="id-lbl">' . h($l1) . '</td><td class="id-sep">:</td><td class="id-val' . ($boldLeft ? ' id-bold' : '') . '">' . h($v1 !== '' ? $v1 : '-') . '</td>'
+        . '<td class="id-lbl">' . h($l1) . '</td><td class="id-sep">:</td><td class="id-val id-wide' . ($boldLeft ? ' id-bold' : '') . '"' . ($boldLeft ? $nameStyle : '') . '>' . h($v1 !== '' ? $v1 : '-') . '</td>'
         . '<td class="id-gap"></td>'
         . '<td class="id-lbl">' . h($l2) . '</td><td class="id-sep">:</td><td class="id-val">' . h($v2 !== '' ? $v2 : '-') . '</td>'
         . '</tr>';
@@ -266,9 +287,10 @@ function transcript_font_metrics(): array
 }
 
 // Lebar dan tinggi baris teks (mm) menurut metrik font aktual yang dipakai Dompdf saat mencetak.
-function text_width_mm(string $text, float $pt): float
+function text_width_mm(string $text, float $pt, bool $bold = false): float
 {
     [$metrics, $font] = transcript_font_metrics();
+    if ($bold) $font = $metrics->getFont(cambria_installed() ? 'cambria' : 'serif', 'bold') ?: $font;
     return $metrics->getTextWidth($text, $font, $pt) * 25.4 / 72;
 }
 
@@ -375,7 +397,7 @@ function transcript_block_html(array $snapshot): array
     $thesis = transcript_thesis_html($snapshot);
     $summary = transcript_summary_html($snapshot, $thesis !== '');
     return [
-        'identity' => transcript_identity_html($snapshot['graduate']),
+        'identity' => transcript_identity_html($snapshot['graduate'], $snapshot['template']['settings']['fields']['identity']),
         'grades' => '<div class="tr-ledger">' . $grades . $summary . $thesis . '</div>',
         'summary' => '',
         'thesis' => '',
@@ -384,7 +406,7 @@ function transcript_block_html(array $snapshot): array
     ];
 }
 const TRANSCRIPT_BLOCK_CSS = '.tr-identity{width:100%;border-collapse:collapse;color:#000;margin-top:.8mm}.tr-identity td{padding:.55mm 0;vertical-align:top;color:#000;line-height:1.22}
-.tr-identity td.id-lbl{width:16.5%;white-space:nowrap}.tr-identity td.id-sep{width:2%;text-align:center}.tr-identity td.id-val{width:30%}.tr-identity td.id-bold{font-weight:bold}.tr-identity td.id-gap{width:3%}
+.tr-identity td.id-lbl{width:16.5%;white-space:nowrap}.tr-identity td.id-sep{width:2%;text-align:center}.tr-identity td.id-val{width:26%}.tr-identity td.id-val.id-wide{width:34%}.tr-identity td.id-bold{font-weight:bold}.tr-identity td.id-gap{width:3%}
 .tr-ledger{width:100%;color:#000}
 .tr-grades-wrap{width:100%;border-collapse:collapse}.tr-grades-wrap td.g-half{width:49.4%;vertical-align:top;padding:0}.tr-grades-wrap td.g-gap{width:1.2%;padding:0;border-top:.85pt solid #000}
 .tr-grades{width:100%;border-collapse:collapse;line-height:1.05;color:#000;border-top:.85pt solid #000}

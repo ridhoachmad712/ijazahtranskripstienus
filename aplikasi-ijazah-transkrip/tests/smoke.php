@@ -407,6 +407,14 @@ try {
         throw new RuntimeException('Unduh ZIP prodi tanpa dokumen aktif seharusnya ditolak.');
     } catch (DomainException) {
     }
+    // Nama panjang dicetak satu baris (diperkecil bila perlu) agar blok identitas tidak menimpa baris di bawahnya.
+    $identityField = default_transcript_settings('AKUNTANSI')['fields']['identity'];
+    $mediumName = ['name'=>'Andi Muhammad Hari Satriyo Wibowo', 'program_code'=>'AKUNTANSI'];
+    $longName = ['name'=>'Andi Muhammad Fadhlurrahman Hari Satriyo Wibowo', 'program_code'=>'AKUNTANSI'];
+    $tooLongName = ['name'=>'Andi Muhammad Fadhlurrahman Hari Satriyo Wibowo Putra Pratama Nugraha', 'program_code'=>'AKUNTANSI'];
+    expect(transcript_name_style($mediumName['name'], $identityField) === ' style="white-space:nowrap"', 'Nama sedang harus satu baris tanpa diperkecil.');
+    expect(preg_match('#^ style="white-space:nowrap;font-size:0\.\d+em"$#', transcript_name_style($longName['name'], $identityField)) === 1, 'Nama panjang harus diperkecil agar satu baris.');
+    expect(transcript_name_style($tooLongName['name'], $identityField) === '' && transcript_name_fits($mediumName) && !transcript_name_fits($tooLongName), 'Nama yang tidak muat harus terdeteksi untuk diberi peringatan.');
     if (getenv('STIE_KEEP_QA') === '1') {
         $diplomaTarget = dirname(__DIR__) . '/storage/qa-diploma-with-qr.pdf';
         copy(document_pdf_file($diploma), $diplomaTarget);
