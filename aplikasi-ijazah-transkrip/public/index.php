@@ -311,6 +311,11 @@ try {
                 $_SESSION['bulk_skipped'] = ['kind'=>$kind, 'program'=>$program, 'items'=>$result['skipped']];
             }
             redirect_to('graduates', ['program'=>$program]);
+        case 'download-bulk':
+            $program = (string) ($_GET['program'] ?? '');
+            $kind = (string) ($_GET['kind'] ?? '');
+            send_program_documents_zip($program, $kind);
+            break;
         case 'download':
             $document = find_document((int) ($_GET['id'] ?? 0));
             $pdfFile = $document ? document_pdf_file($document) : '';
@@ -350,7 +355,7 @@ try {
         'login' => 'login',
         'graduate-save' => 'graduate-form',
         'issue','revoke','document-blanko' => 'graduate',
-        'issue-bulk' => 'graduates',
+        'issue-bulk','download-bulk' => 'graduates',
         'graduate-delete' => 'graduate',
         'grade-delete','grade-sheet-save','grade-sheet-import','grade-sheet-discard' => 'grade-sheet',
         'grade-sheet-template' => 'grades',

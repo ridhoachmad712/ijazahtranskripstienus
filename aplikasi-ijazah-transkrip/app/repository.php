@@ -723,15 +723,88 @@ function assert_template_ready_for_issue(string $kind, string $program): array
     return $template;
 }
 
-function unissued_counts_for_program(string $program): array
+function program_document_counts(string $program): array
 {
     $out = [];
     foreach (['diploma', 'transcript'] as $kind) {
-        $stmt = db()->prepare('SELECT COUNT(*) FROM graduates g WHERE g.program_code=? AND NOT EXISTS(SELECT 1 FROM documents d WHERE d.graduate_id=g.id AND d.kind=? AND d.status=\'issued\')');
-        $stmt->execute([$program, $kind]);
-        $out[$kind] = (int) $stmt->fetchColumn();
+        $issuedStmt = db()->prepare('SELECT COUNT(*) FROM documents d JOIN graduates g ON g.id=d.graduate_id WHERE g.program_code=? AND d.kind=? AND d.status=\'issued\'');
+        $issuedStmt->execute([$program, $kind]);
+        $unissuedStmt = db()->prepare('SELECT COUNT(*) FROM graduates g WHERE g.program_code=? AND NOT EXISTS(SELECT 1 FROM documents d WHERE d.graduate_id=g.id AND d.kind=? AND d.status=\'issued\')');
+        $unissuedStmt->execute([$program, $kind]);
+        $out[$kind] = ['issued'=>(int) $issuedStmt->fetchColumn(), 'unissued'=>(int) $unissuedStmt->fetchColumn()];
     }
     return $out;
+}
+
+function unissued_counts_for_program(string $program): array
+{
+    $counts = program_document_counts($program);
+    return ['diploma'=>$counts['diploma']['unissued'], 'transcript'=>$counts['transcript']['unissued']];
+}
+
+function build_program_documents_zip(string $program, string $kind, string $zipPath): int
+{
+    if (!array_key_exists($program, programs())) throw new DomainException('Program studi tidak dikenal.');
+    if (!in_array($kind, ['diploma', 'transcript'], true)) throw new DomainException('Jenis dokumen tidak valid.');
+    if (!class_exists('ZipArchive')) throw new RuntimeException('Ekstensi PHP zip belum aktif di server.');
+    $docLabel = $kind === 'diploma' ? 'ijazah' : 'transkrip';
+    $stmt = db()->prepare('SELECT d.*, g.nim, g.name FROM documents d JOIN graduates g ON g.id=d.graduate_id WHERE g.program_code=? AND d.kind=? AND d.status=\'issued\' ORDER BY g.nim ASC, d.id DESC');
+    $stmt->execute([$program, $kind]);
+    $documents = $stmt->fetchAll();
+    if (!$documents) {
+        throw new DomainException('Belum ada ' . $docLabel . ' aktif yang dapat diunduh pada program studi ini.');
+    }
+    $zip = new ZipArchive();
+    if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+        throw new RuntimeException('Arsip ZIP gagal dibuat.');
+    }
+    $usedNames = [];
+    try {
+        foreach ($documents as $doc) {
+            $pdfFile = document_pdf_file($doc);
+            if ($pdfFile === '' || !is_file($pdfFile)) {
+                throw new DomainException('Berkas PDF arsip tidak ditemukan untuk NIM ' . $doc['nim'] . '.');
+            }
+            if (!hash_equals((string) $doc['pdf_sha256'], (string) hash_file('sha256', $pdfFile))) {
+                throw new RuntimeException('Integritas PDF arsip tidak cocok untuk NIM ' . $doc['nim'] . '.');
+            }
+            $safeNim = trim((string) preg_replace('/[^A-Za-z0-9_-]+/', '_', (string) $doc['nim']), '_') ?: (string) $doc['id'];
+            $safeName = substr(trim((string) preg_replace('/[^A-Za-z0-9]+/', '_', (string) $doc['name']), '_'), 0, 50);
+            $base = $docLabel . '-' . $safeNim . ($safeName !== '' ? '-' . $safeName : '');
+            $entry = $base . '.pdf';
+            $suffix = 1;
+            while (isset($usedNames[strtolower($entry)])) {
+                $entry = $base . '-' . (++$suffix) . '.pdf';
+            }
+            $usedNames[strtolower($entry)] = true;
+            if (!$zip->addFile($pdfFile, $entry)) {
+                throw new RuntimeException('Gagal menambahkan PDF ke arsip ZIP.');
+            }
+            $zip->setCompressionName($entry, ZipArchive::CM_STORE);
+        }
+    } finally {
+        $zip->close();
+    }
+    audit('document', null, 'bulk_downloaded', $program . ' ' . $kind . ': ' . count($documents) . ' PDF');
+    return count($documents);
+}
+
+function send_program_documents_zip(string $program, string $kind): void
+{
+    $temporary = tempnam(sys_get_temp_dir(), 'stie-zip-');
+    if ($temporary === false) throw new RuntimeException('Berkas sementara ZIP gagal disiapkan.');
+    try {
+        build_program_documents_zip($program, $kind, $temporary);
+        $docLabel = $kind === 'diploma' ? 'ijazah' : 'transkrip';
+        $filename = $docLabel . '-' . strtolower(preg_replace('/[^A-Za-z0-9_-]/', '', $program)) . '-' . date('Ymd') . '.zip';
+        header('Content-Type: application/zip');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        header('Content-Length: ' . filesize($temporary));
+        header('Cache-Control: no-store');
+        readfile($temporary);
+    } finally {
+        if (is_file($temporary)) @unlink($temporary);
+    }
 }
 
 const BULK_ISSUE_LIMIT = 100;

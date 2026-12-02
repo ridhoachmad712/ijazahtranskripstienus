@@ -391,7 +391,22 @@ try {
     $_SESSION['bulk_skipped'] = ['kind'=>'transcript', 'program'=>'AKUNTANSI', 'items'=>$bulkTranscript['skipped']];
     graduates_page('', 1, 'AKUNTANSI');
     $bulkPageHtml = (string) ob_get_clean();
-    expect(str_contains($bulkPageHtml, 'r=issue-bulk') && str_contains($bulkPageHtml, 'Terbitkan semua ijazah') && str_contains($bulkPageHtml, 'Terbitkan semua transkrip') && str_contains($bulkPageHtml, 'belum dapat diterbitkan'), 'Halaman lulusan harus menampilkan tombol terbitkan massal dan daftar yang dilewati.');
+    expect(str_contains($bulkPageHtml, 'r=issue-bulk') && str_contains($bulkPageHtml, 'r=download-bulk') && str_contains($bulkPageHtml, 'Terbitkan semua ijazah') && str_contains($bulkPageHtml, 'Terbitkan semua transkrip') && str_contains($bulkPageHtml, 'Unduh semua ijazah') && str_contains($bulkPageHtml, 'Unduh semua transkrip') && str_contains($bulkPageHtml, 'belum dapat diterbitkan'), 'Halaman lulusan harus menampilkan tombol terbitkan/unduh massal dan daftar yang dilewati.');
+    $diplomaZip = $root . '/ijazah-akuntansi.zip';
+    $transcriptZip = $root . '/transkrip-akuntansi.zip';
+    $diplomaZipCount = build_program_documents_zip('AKUNTANSI', 'diploma', $diplomaZip);
+    $transcriptZipCount = build_program_documents_zip('AKUNTANSI', 'transcript', $transcriptZip);
+    expect($diplomaZipCount >= 2 && $transcriptZipCount >= 2 && is_file($diplomaZip) && is_file($transcriptZip), 'Arsip ZIP per prodi gagal dibuat.');
+    $zipCheck = new ZipArchive();
+    expect($zipCheck->open($diplomaZip) === true && $zipCheck->numFiles === $diplomaZipCount && str_starts_with((string) $zipCheck->getFromIndex(0), '%PDF'), 'Isi ZIP ijazah tidak valid.');
+    $zipCheck->close();
+    expect($zipCheck->open($transcriptZip) === true && $zipCheck->numFiles === $transcriptZipCount && str_starts_with((string) $zipCheck->getFromIndex(0), '%PDF'), 'Isi ZIP transkrip tidak valid.');
+    $zipCheck->close();
+    try {
+        build_program_documents_zip('MANAJEMEN', 'diploma', $root . '/kosong.zip');
+        throw new RuntimeException('Unduh ZIP prodi tanpa dokumen aktif seharusnya ditolak.');
+    } catch (DomainException) {
+    }
     if (getenv('STIE_KEEP_QA') === '1') {
         $diplomaTarget = dirname(__DIR__) . '/storage/qa-diploma-with-qr.pdf';
         copy(document_pdf_file($diploma), $diplomaTarget);
