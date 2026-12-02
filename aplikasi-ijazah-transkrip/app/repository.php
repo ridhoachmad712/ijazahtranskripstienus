@@ -280,6 +280,19 @@ function grades_for(int $graduateId): array
     return $stmt->fetchAll();
 }
 
+// Nama khusus yang sama dengan nama kurikulum disimpan kosong agar tetap mengikuti perubahan kurikulum.
+function custom_course_name(string $name, string $curriculumName): string
+{
+    $name = trim((string) preg_replace('/\s+/u', ' ', $name));
+    return $name === $curriculumName ? '' : $name;
+}
+
+// Nama khusus tersimpan per kode MK untuk satu mahasiswa.
+function custom_course_names(int $graduateId): array
+{
+    return array_filter(array_column(grades_for($graduateId), 'custom_name', 'course_code'), static fn($name) => $name !== '');
+}
+
 function grade_summary(array $grades): array
 {
     $credits = 0.0;
@@ -408,7 +421,8 @@ function save_curriculum(string $program, array $rows): void
 }
 
 // Menyimpan nilai huruf satu mahasiswa berdasarkan kurikulum prodinya. Nilai di luar kurikulum dipertahankan di akhir daftar.
-function save_grade_sheet(int $graduateId, array $letters): int
+// $names berisi nama khusus per kode MK untuk mahasiswa ini ('' = nama kurikulum); kode yang tidak disebut memakai nama khusus yang sudah tersimpan.
+function save_grade_sheet(int $graduateId, array $letters, array $names = []): int
 {
     $graduate = find_graduate($graduateId);
     if (!$graduate) throw new DomainException('Lulusan tidak ditemukan.');
@@ -416,16 +430,20 @@ function save_grade_sheet(int $graduateId, array $letters): int
     $curriculum = curriculum_for($graduate['program_code']);
     if (!$curriculum) throw new DomainException('Kurikulum prodi ini belum diatur. Isi daftar mata kuliah di menu Kurikulum lebih dahulu.');
     $scale = grade_scale();
+    $savedNames = array_column(grades_for($graduateId), 'custom_name', 'course_code');
     $rows = [];
     $errors = [];
     foreach ($curriculum as $course) {
-        $letter = strtoupper(trim((string) ($letters[$course['course_code']] ?? '')));
+        $code = $course['course_code'];
+        $letter = strtoupper(trim((string) ($letters[$code] ?? '')));
         if ($letter === '') continue;
         if (!array_key_exists($letter, $scale)) {
-            $errors[] = $course['course_code'] . ': nilai huruf "' . $letter . '" tidak ada di skala nilai.';
+            $errors[] = $code . ': nilai huruf "' . $letter . '" tidak ada di skala nilai.';
             continue;
         }
-        $rows[] = [$course['position'], $course['course_code'], $course['course_name'], $course['credits'], $letter, $scale[$letter]];
+        $custom = custom_course_name((string) ($names[$code] ?? $savedNames[$code] ?? ''), $course['course_name']);
+        if (mb_strlen($custom) > 200) $errors[] = $code . ': nama khusus maksimal 200 karakter.';
+        $rows[] = [$course['position'], $code, $custom !== '' ? $custom : $course['course_name'], $course['credits'], $letter, $scale[$letter], $custom];
     }
     if ($errors) throw new DomainException(implode(' ', $errors));
     $codes = array_column($curriculum, 'course_code');
@@ -434,9 +452,9 @@ function save_grade_sheet(int $graduateId, array $letters): int
     $db->beginTransaction();
     try {
         $db->prepare('DELETE FROM grades WHERE graduate_id=?')->execute([$graduateId]);
-        $stmt = $db->prepare('INSERT INTO grades(graduate_id,position,course_code,course_name,group_name,credits,grade_letter,grade_weight) VALUES(?,?,?,?,?,?,?,?)');
-        foreach ($rows as [$position, $code, $name, $credits, $letter, $weight]) $stmt->execute([$graduateId, $position, $code, $name, '', $credits, $letter, $weight]);
-        foreach ($outside as $index => $grade) $stmt->execute([$graduateId, 10000 + $index, $grade['course_code'], $grade['course_name'], $grade['group_name'], $grade['credits'], $grade['grade_letter'], $grade['grade_weight']]);
+        $stmt = $db->prepare('INSERT INTO grades(graduate_id,position,course_code,course_name,group_name,credits,grade_letter,grade_weight,custom_name) VALUES(?,?,?,?,?,?,?,?,?)');
+        foreach ($rows as [$position, $code, $name, $credits, $letter, $weight, $custom]) $stmt->execute([$graduateId, $position, $code, $name, '', $credits, $letter, $weight, $custom]);
+        foreach ($outside as $index => $grade) $stmt->execute([$graduateId, 10000 + $index, $grade['course_code'], $grade['course_name'], $grade['group_name'], $grade['credits'], $grade['grade_letter'], $grade['grade_weight'], '']);
         audit('graduate', $graduateId, 'grade_sheet_saved', count($rows) . ' nilai');
         $db->commit();
     } catch (Throwable $e) {

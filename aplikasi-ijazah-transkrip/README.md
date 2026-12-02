@@ -107,7 +107,7 @@ nim,nama_lengkap,tempat_lahir,tanggal_lahir,kode_prodi,tanggal_lulus,nomor_ijaza
 
 Kolom opsional: `program_pendidikan`, `judul_skripsi`. Tanggal memakai `YYYY-MM-DD`; angka desimal memakai titik. `kode_prodi` saat ini `AKUNTANSI` atau `MANAJEMEN`.
 
-Template nilai mahasiswa memakai kolom `nim, urutan, kode_mk, nama_mk, sks, nilai_huruf`; saat dimuat hanya `kode_mk` dan `nilai_huruf` yang wajib, dan `nim` (jika ada) harus sama dengan mahasiswa yang dibuka.
+Template nilai mahasiswa memakai kolom `nim, urutan, kode_mk, nama_mk, sks, nilai_huruf`; saat dimuat hanya `kode_mk` dan `nilai_huruf` yang wajib, dan `nim` (jika ada) harus sama dengan mahasiswa yang dibuka. Jika `nama_mk` diisi berbeda dari kurikulum, nama itu menjadi **nama khusus** mata kuliah untuk mahasiswa tersebut saja (misalnya *Pendidikan Agama* bagi mahasiswa non-muslim, sedangkan kurikulum memakai *Pendidikan Agama Islam*); kosong atau sama dengan kurikulum berarti memakai nama kurikulum. Nama khusus juga dapat diubah lewat tombol ✎ di halaman nilai mahasiswa.
 
 Impor lulusan maksimal 5 MB dan 10.000 baris per berkas. Impor mempratinjau kesalahan dan baru menyimpan setelah Admin menekan **Simpan hasil impor**. Seluruh batch ditolak jika ada kesalahan; lulusan dengan dokumen aktif tidak ditimpa. Impor ulang lulusan tidak menghapus nilai.
 

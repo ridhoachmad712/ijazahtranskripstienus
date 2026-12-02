@@ -146,7 +146,37 @@
       }
       updateDirty();
     };
+    // Nama khusus: tombol pensil membuka isian, keluar dari isian menampilkan nama yang berlaku.
+    const closeNameInput = (input) => {
+      const row = input.closest('tr');
+      const value = input.value.trim().replace(/\s+/g, ' ');
+      const custom = value !== '' && value !== input.dataset.curriculum;
+      row.querySelector('.course-name-text').textContent = custom ? value : input.dataset.curriculum;
+      row.querySelector('.course-name-note').hidden = !custom;
+      row.querySelector('.course-name-view').hidden = false;
+      input.hidden = true;
+    };
+    gradeForm.addEventListener('click', (event) => {
+      const button = event.target.closest('.course-name-edit');
+      if (!button) return;
+      const row = button.closest('tr');
+      const input = row.querySelector('.course-name-input');
+      row.querySelector('.course-name-view').hidden = true;
+      input.hidden = false;
+      if (input.value === '') input.value = input.dataset.curriculum;
+      input.focus();
+      input.select();
+    });
+    gradeForm.addEventListener('focusout', (event) => {
+      if (event.target.matches('.course-name-input')) closeNameInput(event.target);
+    });
+    gradeForm.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' || !event.target.matches('.course-name-input')) return;
+      event.preventDefault();
+      event.target.blur();
+    });
     gradeForm.addEventListener('change', refresh);
+    gradeForm.addEventListener('input', updateDirty);
     refresh();
   }
 })();

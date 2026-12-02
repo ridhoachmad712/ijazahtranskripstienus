@@ -103,12 +103,14 @@ function write_grade_sheet_template(array $graduate, string $path): void
 {
     $letters = [];
     foreach (grades_for((int) $graduate['id']) as $grade) $letters[$grade['course_code']] = $grade['grade_letter'];
+    $names = custom_course_names((int) $graduate['id']);
     $rows = array_map(static fn($course) => [
-        'nim'=>$graduate['nim'], 'urutan'=>$course['position'], 'kode_mk'=>$course['course_code'], 'nama_mk'=>$course['course_name'],
+        'nim'=>$graduate['nim'], 'urutan'=>$course['position'], 'kode_mk'=>$course['course_code'], 'nama_mk'=>$names[$course['course_code']] ?? $course['course_name'],
         'sks'=>$course['credits'], 'nilai_huruf'=>$letters[$course['course_code']] ?? '',
     ], curriculum_for($graduate['program_code']));
     write_xls_book($path, ['nim','urutan','kode_mk','nama_mk','sks','nilai_huruf'], $rows, 'Nilai ' . $graduate['name'] . ' (NIM ' . $graduate['nim'] . ')', [
-        'Cukup isi kolom nilai_huruf. Kolom lain berasal dari kurikulum prodi dan tidak dipakai saat impor.',
+        'Isi kolom nilai_huruf. Urutan, kode, dan SKS mengikuti kurikulum prodi.',
+        'Kolom nama_mk boleh diubah bila nama mata kuliah mahasiswa ini berbeda dari kurikulum (misalnya Pendidikan Agama). Kosongkan atau samakan dengan kurikulum untuk memakai nama kurikulum.',
         'Nilai huruf yang diterima: ' . implode(', ', array_keys(grade_scale())) . '. Kosongkan jika mata kuliah tidak diambil.',
         'Berkas ini khusus untuk NIM ' . $graduate['nim'] . '. Berkas dengan NIM lain akan ditolak.',
         'Hasil impor tampil di halaman nilai mahasiswa dan baru tersimpan setelah Anda menekan Simpan nilai.',
@@ -126,10 +128,25 @@ function curriculum_rows_from_import(array $rows): array
     return validated_curriculum_rows(array_map(static fn($row) => ['course_code'=>$row['kode_mk'], 'course_name'=>$row['nama_mk'], 'credits'=>$row['sks'], '_line'=>$row['_line']], $rows));
 }
 
-// Mengembalikan nilai huruf per kode MK dari berkas; kode yang tidak ada di berkas tidak diubah.
-function grade_letters_from_upload(array $graduate, array $file): array
+// Mengembalikan nilai huruf dan nama khusus per kode MK dari berkas; kode yang tidak ada di berkas tidak diubah.
+function grade_sheet_from_upload(array $graduate, array $file): array
 {
-    return grade_letters_from_import($graduate, read_import_upload($file, ['kode_mk','nilai_huruf']));
+    $rows = read_import_upload($file, ['kode_mk','nilai_huruf']);
+    return ['letters'=>grade_letters_from_import($graduate, $rows), 'names'=>grade_names_from_import($graduate, $rows)];
+}
+
+// Kolom nama_mk (jika ada) menjadi nama khusus mahasiswa ini; kosong atau sama dengan kurikulum berarti nama kurikulum.
+function grade_names_from_import(array $graduate, array $rows): array
+{
+    $curriculum = array_column(curriculum_for($graduate['program_code']), 'course_name', 'course_code');
+    $names = [];
+    foreach ($rows as $row) {
+        if (!array_key_exists('nama_mk', $row) || !isset($curriculum[$row['kode_mk']])) continue;
+        $name = custom_course_name((string) $row['nama_mk'], $curriculum[$row['kode_mk']]);
+        if (mb_strlen($name) > 200) throw new DomainException('Baris ' . $row['_line'] . ': nama_mk maksimal 200 karakter.');
+        $names[$row['kode_mk']] = $name;
+    }
+    return $names;
 }
 
 function grade_letters_from_import(array $graduate, array $rows): array

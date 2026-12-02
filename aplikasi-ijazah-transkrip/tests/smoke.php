@@ -98,6 +98,22 @@ try {
         } catch (DomainException) {
         }
     }
+    // Nama khusus per mahasiswa (misalnya Pendidikan Agama): dari berkas atau isian, tetap saat disimpan ulang, ikut template.
+    expect(grade_names_from_import($imported, $gradeRows) === ['001AKT'=>'', 'AKT102'=>''], 'Nama kurikulum di berkas nilai harus berarti tanpa nama khusus.');
+    $gradeRows[1]['nama_mk'] = '  Akuntansi   Biaya Khusus ';
+    expect(grade_names_from_import($imported, $gradeRows)['AKT102'] === 'Akuntansi Biaya Khusus', 'Nama khusus dari berkas nilai tidak terbaca.');
+    save_grade_sheet($importedId, ['001AKT'=>'A', 'AKT102'=>'B'], ['AKT102'=>'Akuntansi Biaya Khusus']);
+    save_grade_sheet($importedId, ['001AKT'=>'A', 'AKT102'=>'B']);
+    $saved = array_column(grades_for($importedId), null, 'course_code');
+    expect($saved['AKT102']['course_name'] === 'Akuntansi Biaya Khusus' && $saved['001AKT']['course_name'] === 'Pengantar Akuntansi', 'Nama khusus hilang saat nilai disimpan ulang.');
+    write_grade_sheet_template($imported, $gradePath);
+    expect(read_excel_file($gradePath, 'xls', ['kode_mk','nilai_huruf'])[1]['nama_mk'] === 'Akuntansi Biaya Khusus', 'Template nilai tidak memuat nama khusus.');
+    ob_start();
+    grade_sheet_page($imported);
+    $customPage = (string) ob_get_clean();
+    expect(str_contains($customPage, 'Nama khusus · kurikulum: Akuntansi Biaya') && str_contains($customPage, 'name="custom_name[]" value="Akuntansi Biaya Khusus"'), 'Halaman nilai tidak menampilkan nama khusus.');
+    save_grade_sheet($importedId, ['001AKT'=>'A', 'AKT102'=>'B'], ['AKT102'=>'Akuntansi Biaya']);
+    expect(custom_course_names($importedId) === [] && array_column(grades_for($importedId), 'course_name', 'course_code')['AKT102'] === 'Akuntansi Biaya', 'Nama yang sama dengan kurikulum harus kembali mengikuti kurikulum.');
     try {
         save_grade_scale(['A','A'], ['4','3']);
         throw new RuntimeException('Skala nilai ganda seharusnya ditolak.');

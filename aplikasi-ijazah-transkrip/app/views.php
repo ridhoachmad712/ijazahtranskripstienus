@@ -328,8 +328,17 @@ function curriculum_page(string $program): void
     foreach (grade_scale() as $letter => $weight) echo '<tr><td><input class="form-control form-control-sm" name="scale_letter[]" value="' . h((string) $letter) . '" maxlength="5" aria-label="Nilai huruf"></td><td><input class="form-control form-control-sm" type="number" min="0" max="4" step="0.01" name="scale_weight[]" value="' . h(rtrim(rtrim(number_format($weight, 2, '.', ''), '0'), '.')) . '" aria-label="Bobot"></td><td class="text-end"><button class="btn btn-sm btn-link text-danger px-1" type="button" data-remove aria-label="Hapus nilai huruf">✕</button></td></tr>';
     echo '</tbody></table><div class="d-flex flex-wrap gap-2"><button class="btn btn-sm btn-outline-secondary" type="button" id="add-scale">Tambah huruf</button><button class="btn btn-sm btn-primary" type="submit">Simpan skala</button></div><div class="form-text">Mengubah skala tidak mengubah nilai yang sudah tersimpan sampai nilai mahasiswa disimpan ulang.</div></div></form>';
     echo '<div class="small text-secondary">Mengubah kurikulum tidak mengubah transkrip yang sudah terbit. Nama dan SKS mata kuliah mahasiswa mengikuti kurikulum terbaru saat nilainya disimpan ulang.</div>';
-    echo '</div></div><script src="assets/grades.js?v=1" defer></script>';
+    echo '</div></div><script src="assets/grades.js?v=2" defer></script>';
     page_footer();
+}
+
+// Nama mata kuliah di lembar nilai: nama kurikulum, atau nama khusus mahasiswa ini yang dapat diubah lewat tombol pensil.
+function course_name_cell_html(string $curriculumName, string $custom, bool $locked): string
+{
+    $html = '<div class="course-name-view"><span class="course-name-text">' . h($custom !== '' ? $custom : $curriculumName) . '</span>';
+    if (!$locked) $html .= '<button class="btn btn-link btn-sm py-0 px-1 align-baseline course-name-edit" type="button" title="Ubah nama untuk mahasiswa ini" aria-label="Ubah nama ' . h($curriculumName) . ' untuk mahasiswa ini">✎</button>';
+    $html .= '<div class="small text-secondary course-name-note"' . ($custom === '' ? ' hidden' : '') . '>Nama khusus · kurikulum: ' . h($curriculumName) . '</div></div>';
+    return $html . '<input class="form-control form-control-sm course-name-input" type="text" name="custom_name[]" value="' . h($custom) . '" placeholder="' . h($curriculumName) . '" maxlength="200" data-curriculum="' . h($curriculumName) . '" aria-label="Nama khusus ' . h($curriculumName) . ' untuk mahasiswa ini" hidden' . ($locked ? ' disabled' : '') . '>';
 }
 
 function grade_sheet_page(array $graduate): void
@@ -341,6 +350,9 @@ function grade_sheet_page(array $graduate): void
     $saved = array_column($grades, 'grade_letter', 'course_code');
     $draft = $_SESSION['grade_draft'][$id] ?? null;
     $letters = $draft ? array_replace($saved, $draft['letters']) : $saved;
+    $savedNames = custom_course_names($id);
+    $draftNames = $draft['names'] ?? [];
+    $names = array_replace($savedNames, $draftNames);
     $outside = array_values(array_filter($grades, static fn($grade) => !in_array($grade['course_code'], $codes, true)));
     $scale = grade_scale();
     $locked = graduate_has_issued_document($id, 'transcript');
@@ -358,9 +370,12 @@ function grade_sheet_page(array $graduate): void
     $officialGpa = has_official_totals($graduate) ? (float) $graduate['official_gpa'] : null;
     echo '<div class="row g-3"><div class="col-xl-8"><form class="card" id="grade-sheet-form" method="post" action="' . h(route_url('grade-sheet-save')) . '"' . ($draft ? ' data-draft="1"' : '') . ' data-scale="' . h(json_encode($scale, JSON_THROW_ON_ERROR)) . '">' . csrf_field() . '<input type="hidden" name="graduate_id" value="' . $id . '"><div class="card-body"><div class="table-responsive"><table class="table table-sm align-middle grade-sheet-table mb-0"><thead><tr><th class="col-no">No.</th><th class="col-code">Kode</th><th>Mata kuliah</th><th class="col-sks text-center">SKS</th><th class="col-letter">Nilai</th><th class="text-center">Bobot</th><th class="text-center">Mutu</th></tr></thead><tbody>';
     foreach ($curriculum as $index => $course) {
-        $current = $letters[$course['course_code']] ?? '';
-        $changed = $draft && array_key_exists($course['course_code'], $draft['letters']) && $draft['letters'][$course['course_code']] !== ($saved[$course['course_code']] ?? '');
-        echo '<tr data-credits="' . h((string) (float) $course['credits']) . '"' . ($changed ? ' class="grade-changed"' : '') . '><td class="text-secondary small">' . ($index + 1) . '</td><td>' . h($course['course_code']) . '</td><td>' . h($course['course_name']) . '</td><td class="text-center">' . h(format_number((float) $course['credits'])) . '</td><td><input type="hidden" name="code[]" value="' . h($course['course_code']) . '"><select class="form-select form-select-sm grade-letter" name="letter[]" aria-label="Nilai ' . h($course['course_name']) . '"' . ($locked ? ' disabled' : '') . '><option value="">—</option>';
+        $code = $course['course_code'];
+        $current = $letters[$code] ?? '';
+        $custom = $names[$code] ?? '';
+        $changed = $draft && ((array_key_exists($code, $draft['letters']) && $draft['letters'][$code] !== ($saved[$code] ?? ''))
+            || (array_key_exists($code, $draftNames) && $draftNames[$code] !== ($savedNames[$code] ?? '')));
+        echo '<tr data-credits="' . h((string) (float) $course['credits']) . '"' . ($changed ? ' class="grade-changed"' : '') . '><td class="text-secondary small">' . ($index + 1) . '</td><td>' . h($code) . '</td><td>' . course_name_cell_html($course['course_name'], $custom, $locked) . '</td><td class="text-center">' . h(format_number((float) $course['credits'])) . '</td><td><input type="hidden" name="code[]" value="' . h($course['course_code']) . '"><select class="form-select form-select-sm grade-letter" name="letter[]" aria-label="Nilai ' . h($course['course_name']) . '"' . ($locked ? ' disabled' : '') . '><option value="">—</option>';
         foreach ($scale as $letter => $weight) echo '<option value="' . h((string) $letter) . '"' . ((string) $letter === $current ? ' selected' : '') . '>' . h((string) $letter) . '</option>';
         if ($current !== '' && !array_key_exists($current, $scale)) echo '<option value="' . h($current) . '" selected>' . h($current) . ' (tidak ada di skala)</option>';
         echo '</select></td><td class="text-center grade-weight">—</td><td class="text-center grade-quality">—</td></tr>';
@@ -379,8 +394,8 @@ function grade_sheet_page(array $graduate): void
     }
     echo '</div><div class="col-xl-4"><div class="grade-side">';
     echo '<div class="card mb-3" id="grade-summary" data-official-credits="' . h($officialCredits === null ? '' : (string) $officialCredits) . '" data-official-gpa="' . h($officialGpa === null ? '' : (string) $officialGpa) . '" data-outside-credits="' . h((string) array_sum(array_map(static fn($g) => (float) $g['credits'], $outside))) . '" data-outside-quality="' . h((string) array_sum(array_map(static fn($g) => (float) $g['credits'] * (float) $g['grade_weight'], $outside))) . '"><div class="card-body"><h2 class="h6">Ringkasan</h2><dl class="row small mb-2"><dt class="col-6 fw-normal text-secondary">Mata kuliah dinilai</dt><dd class="col-6 text-end mb-1"><span id="sum-count">0</span> / ' . count($curriculum) . '</dd><dt class="col-6 fw-normal text-secondary">SKS hitung</dt><dd class="col-6 text-end mb-1" id="sum-credits">0</dd><dt class="col-6 fw-normal text-secondary">SKS resmi</dt><dd class="col-6 text-end mb-1">' . ($officialCredits === null ? '<span class="text-secondary">belum diisi</span>' : h(format_number($officialCredits))) . '</dd><dt class="col-6 fw-normal text-secondary">IPK hitung</dt><dd class="col-6 text-end mb-1" id="sum-gpa">—</dd><dt class="col-6 fw-normal text-secondary">IPK resmi</dt><dd class="col-6 text-end mb-1">' . ($officialGpa === null ? '<span class="text-secondary">belum diisi</span>' : h(number_format($officialGpa, 2, ',', '.'))) . '</dd></dl><div id="sum-status" class="small"></div>' . ($officialCredits === null ? '<div class="form-text">Isi total SKS dan IPK resmi di <a href="' . h(route_url('graduate-form', ['id'=>$id])) . '">data lulusan</a> agar dapat dibandingkan.</div>' : '') . '</div></div>';
-    if (!$locked) echo '<div class="card"><div class="card-body"><h2 class="h6">Impor nilai mahasiswa ini</h2><p class="small text-secondary">Unduh template berisi mata kuliah kurikulum, isi kolom <strong>nilai_huruf</strong>, lalu muat kembali. Hasilnya tampil di tabel dulu sebelum disimpan.</p><a class="btn btn-sm btn-outline-secondary mb-3" href="' . h(route_url('grade-sheet-template', ['id'=>$id])) . '">Unduh template nilai (.xls)</a><form method="post" enctype="multipart/form-data" action="' . h(route_url('grade-sheet-import')) . '" data-leave-check>' . csrf_field() . '<input type="hidden" name="graduate_id" value="' . $id . '"><label class="form-label small" for="grade-file">Berkas nilai</label><input class="form-control form-control-sm mb-2" id="grade-file" type="file" name="import_file" accept=".xls,.xlsx,.csv" required><button class="btn btn-sm btn-primary" type="submit">Muat ke tabel</button><div class="form-text">Kolom wajib: kode_mk, nilai_huruf. Berkas dengan NIM lain ditolak.</div></form></div></div>';
-    echo '</div></div></div><script src="assets/grades.js?v=1" defer></script>';
+    if (!$locked) echo '<div class="card"><div class="card-body"><h2 class="h6">Impor nilai mahasiswa ini</h2><p class="small text-secondary">Unduh template berisi mata kuliah kurikulum, isi kolom <strong>nilai_huruf</strong>, lalu muat kembali. Hasilnya tampil di tabel dulu sebelum disimpan.</p><p class="small text-secondary">Bila nama mata kuliah mahasiswa ini berbeda dari kurikulum (misalnya Pendidikan Agama), ubah kolom <strong>nama_mk</strong> di berkas atau tekan ✎ di tabel.</p><a class="btn btn-sm btn-outline-secondary mb-3" href="' . h(route_url('grade-sheet-template', ['id'=>$id])) . '">Unduh template nilai (.xls)</a><form method="post" enctype="multipart/form-data" action="' . h(route_url('grade-sheet-import')) . '" data-leave-check>' . csrf_field() . '<input type="hidden" name="graduate_id" value="' . $id . '"><label class="form-label small" for="grade-file">Berkas nilai</label><input class="form-control form-control-sm mb-2" id="grade-file" type="file" name="import_file" accept=".xls,.xlsx,.csv" required><button class="btn btn-sm btn-primary" type="submit">Muat ke tabel</button><div class="form-text">Kolom wajib: kode_mk, nilai_huruf. Kolom nama_mk dipakai sebagai nama khusus bila berbeda dari kurikulum. Berkas dengan NIM lain ditolak.</div></form></div></div>';
+    echo '</div></div></div><script src="assets/grades.js?v=2" defer></script>';
     page_footer();
 }
 

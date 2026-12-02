@@ -104,9 +104,14 @@ try {
             $id = (int) ($_POST['graduate_id'] ?? 0);
             $codes = array_values((array) ($_POST['code'] ?? []));
             $letterValues = array_values((array) ($_POST['letter'] ?? []));
+            $nameValues = array_values((array) ($_POST['custom_name'] ?? []));
             $letters = [];
-            foreach ($codes as $index => $code) $letters[(string) $code] = (string) ($letterValues[$index] ?? '');
-            $count = save_grade_sheet($id, $letters);
+            $names = [];
+            foreach ($codes as $index => $code) {
+                $letters[(string) $code] = (string) ($letterValues[$index] ?? '');
+                $names[(string) $code] = (string) ($nameValues[$index] ?? '');
+            }
+            $count = save_grade_sheet($id, $letters, $names);
             unset($_SESSION['grade_draft'][$id]);
             flash('success', $count . ' nilai mata kuliah tersimpan.');
             redirect_to('grade-sheet', ['id'=>$id]);
@@ -115,8 +120,8 @@ try {
             $graduate = find_graduate((int) ($_POST['graduate_id'] ?? 0));
             if (!$graduate) throw new DomainException('Lulusan tidak ditemukan.');
             assert_grades_editable((int) $graduate['id']);
-            $letters = grade_letters_from_upload($graduate, $_FILES['import_file'] ?? []);
-            $_SESSION['grade_draft'][(int) $graduate['id']] = ['letters'=>$letters, 'file'=>(string) ($_FILES['import_file']['name'] ?? '')];
+            $sheet = grade_sheet_from_upload($graduate, $_FILES['import_file'] ?? []);
+            $_SESSION['grade_draft'][(int) $graduate['id']] = $sheet + ['file'=>(string) ($_FILES['import_file']['name'] ?? '')];
             redirect_to('grade-sheet', ['id'=>$graduate['id']]);
         case 'grade-sheet-discard':
             if ($method !== 'POST') break;

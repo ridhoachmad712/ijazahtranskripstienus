@@ -91,6 +91,7 @@ CREATE TABLE IF NOT EXISTS grades (
  credits REAL NOT NULL,
  grade_letter TEXT NOT NULL,
  grade_weight REAL NOT NULL,
+ custom_name TEXT NOT NULL DEFAULT '',
  UNIQUE(graduate_id, course_code)
 );
 CREATE INDEX IF NOT EXISTS grades_graduate_position ON grades(graduate_id, position);
@@ -159,6 +160,8 @@ SQL);
     $documentColumns = array_column($db->query('PRAGMA table_info(documents)')->fetchAll(), 'name');
     if (!in_array('verify_count', $documentColumns, true)) $db->exec('ALTER TABLE documents ADD COLUMN verify_count INTEGER NOT NULL DEFAULT 0');
     if (!in_array('last_verified_at', $documentColumns, true)) $db->exec('ALTER TABLE documents ADD COLUMN last_verified_at TEXT');
+    // Nama mata kuliah khusus satu mahasiswa (misalnya Pendidikan Agama); kosong berarti mengikuti kurikulum.
+    if (!in_array('custom_name', array_column($db->query('PRAGMA table_info(grades)')->fetchAll(), 'name'), true)) $db->exec("ALTER TABLE grades ADD COLUMN custom_name TEXT NOT NULL DEFAULT ''");
     // Versi lama menyimpan SKS/IPK resmi yang kosong sebagai teks ''.
     $db->exec("UPDATE graduates SET official_credits=NULL WHERE official_credits=''");
     $db->exec("UPDATE graduates SET official_gpa=NULL WHERE official_gpa=''");
