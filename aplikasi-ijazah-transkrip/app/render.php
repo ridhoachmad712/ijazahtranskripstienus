@@ -80,10 +80,15 @@ function transcript_font_family(): string
 
 function template_background_img_tag(string $kind): string
 {
+    static $cache = [];
     $background = template_background_path($kind);
     if ($background === null) return '';
-    $mime = (string) array_search(pathinfo($background, PATHINFO_EXTENSION), TEMPLATE_BACKGROUND_TYPES, true);
-    return '<img class="blanko-image" src="data:' . $mime . ';base64,' . base64_encode((string) file_get_contents($background)) . '" alt="">';
+    $cacheKey = $background . '|' . (int) @filemtime($background);
+    if (!isset($cache[$cacheKey])) {
+        $mime = (string) array_search(pathinfo($background, PATHINFO_EXTENSION), TEMPLATE_BACKGROUND_TYPES, true);
+        $cache = [$cacheKey => '<img class="blanko-image" src="data:' . $mime . ';base64,' . base64_encode((string) file_get_contents($background)) . '" alt="">'];
+    }
+    return $cache[$cacheKey];
 }
 
 // Dokumen terbit digambar ulang dari snapshot penerbitannya di atas pindaian blanko, hanya untuk dilihat di layar.

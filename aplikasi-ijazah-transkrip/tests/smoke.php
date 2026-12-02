@@ -369,6 +369,29 @@ try {
     expect(str_starts_with((string) file_get_contents(document_pdf_file($trBlankoDoc)), '%PDF') && $pageCount((string) file_get_contents(document_pdf_file($trBlankoDoc))) === 1, 'PDF arsip transkrip dengan blanko harus terbentuk 1 halaman.');
     expect(substr_count(document_blanko_html($trBlankoDoc), 'class="blanko-image"') === 1 && str_contains(document_blanko_html($trBlankoDoc), 'QR verifikasi') && str_contains(document_blanko_html($trBlankoDoc), '>QR Verifikasi</div>') && !str_contains($blankoHtml, '>QR Verifikasi</div>'), 'Label QR Verifikasi hanya tampil di atas QR transkrip.');
     delete_template_background('transcript');
+
+    // Penerbitan massal per prodi: menerbitkan lulusan siap, melewati data belum lengkap, dan tidak menyentuh prodi lain.
+    $readyBulk = save_graduate([
+        'nim'=>'0055550001','name'=>'Lulusan Massal Siap','birth_place'=>'Makassar','birth_date'=>'2002-05-10',
+        'program_code'=>'AKUNTANSI','education_program'=>'S1','graduation_date'=>'2026-08-15',
+        'diploma_number'=>'BULK-AKT-001','issue_date'=>'2026-09-01',
+        'thesis_title'=>'Skripsi Massal','official_credits'=>'5','official_gpa'=>'3.60',
+    ]);
+    save_grade_sheet($readyBulk, ['001AKT'=>'A', 'AKT102'=>'B']);
+    $incompleteBulk = save_graduate(['nim'=>'0055550002','name'=>'Lulusan Belum Lengkap','program_code'=>'AKUNTANSI']);
+    $unissuedBefore = unissued_counts_for_program('AKUNTANSI');
+    expect($unissuedBefore['diploma'] >= 2 && $unissuedBefore['transcript'] >= 2, 'Hitungan belum terbit per prodi salah.');
+    $bulkDiploma = issue_program_documents('AKUNTANSI', 'diploma');
+    expect($bulkDiploma['issued'] >= 2 && count($bulkDiploma['skipped']) >= 1 && !graduate_has_issued_document($incompleteBulk, 'diploma'), 'Penerbitan massal ijazah harus menerbitkan yang lengkap dan melewati yang belum lengkap.');
+    expect(graduate_has_issued_document($readyBulk, 'diploma') && !graduate_has_issued_document((int) $blankGraduate['id'], 'transcript'), 'Status terbit massal tidak sesuai.');
+    $bulkTranscript = issue_program_documents('AKUNTANSI', 'transcript');
+    expect($bulkTranscript['issued'] >= 1 && graduate_has_issued_document($readyBulk, 'transcript') && !empty($bulkTranscript['skipped']), 'Penerbitan massal transkrip harus menerbitkan lulusan yang cocok dan melaporkan sisanya.');
+    expect((int) db()->query("SELECT COUNT(*) FROM documents d JOIN graduates g ON g.id=d.graduate_id WHERE g.program_code='MANAJEMEN'")->fetchColumn() === 0, 'Penerbitan massal satu prodi tidak boleh menerbitkan prodi lain.');
+    ob_start();
+    $_SESSION['bulk_skipped'] = ['kind'=>'transcript', 'program'=>'AKUNTANSI', 'items'=>$bulkTranscript['skipped']];
+    graduates_page('', 1, 'AKUNTANSI');
+    $bulkPageHtml = (string) ob_get_clean();
+    expect(str_contains($bulkPageHtml, 'r=issue-bulk') && str_contains($bulkPageHtml, 'Terbitkan semua ijazah') && str_contains($bulkPageHtml, 'Terbitkan semua transkrip') && str_contains($bulkPageHtml, 'belum dapat diterbitkan'), 'Halaman lulusan harus menampilkan tombol terbitkan massal dan daftar yang dilewati.');
     if (getenv('STIE_KEEP_QA') === '1') {
         $diplomaTarget = dirname(__DIR__) . '/storage/qa-diploma-with-qr.pdf';
         copy(document_pdf_file($diploma), $diplomaTarget);

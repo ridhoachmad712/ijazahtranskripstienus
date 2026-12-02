@@ -712,6 +712,67 @@ function mask_nim(string $nim): string
     return mb_substr($nim, 0, $start) . str_repeat('•', max(0, $length - $start - $end)) . ($end ? mb_substr($nim, -$end) : '');
 }
 
+function assert_template_ready_for_issue(string $kind, string $program): array
+{
+    $template = active_template($kind, $program);
+    if (!$template) throw new DomainException('Template aktif belum tersedia.');
+    if ($kind === 'transcript' && trim((string) ($template['settings']['texts']['signer_name'] ?? '')) === '') throw new DomainException('Nama penandatangan transkrip belum diisi di template.');
+    if ($kind === 'diploma' && (($template['settings']['texts']['left_name'] ?? '') === '' || ($template['settings']['texts']['right_name'] ?? '') === '')) throw new DomainException('Nama kedua penandatangan ijazah belum diisi di template.');
+    if ($kind === 'diploma' && trim((string) ($template['settings']['texts']['program_accreditation'] ?? '')) === '') throw new DomainException('Redaksi akreditasi program studi belum diisi di template ijazah.');
+    if (!empty($template['settings']['qr']['enabled']) && ($problem = qr_base_url_problem((string) app_config()['base_url'])) !== null) throw new DomainException($problem . ' ' . ($kind === 'diploma' ? 'Ijazah' : 'Transkrip') . ' dengan QR belum dapat diterbitkan.');
+    return $template;
+}
+
+function unissued_counts_for_program(string $program): array
+{
+    $out = [];
+    foreach (['diploma', 'transcript'] as $kind) {
+        $stmt = db()->prepare('SELECT COUNT(*) FROM graduates g WHERE g.program_code=? AND NOT EXISTS(SELECT 1 FROM documents d WHERE d.graduate_id=g.id AND d.kind=? AND d.status=\'issued\')');
+        $stmt->execute([$program, $kind]);
+        $out[$kind] = (int) $stmt->fetchColumn();
+    }
+    return $out;
+}
+
+const BULK_ISSUE_LIMIT = 100;
+
+// Menerbitkan dokumen sekaligus untuk satu program studi; lulusan yang datanya belum lengkap dilewati dan dilaporkan.
+function issue_program_documents(string $program, string $kind): array
+{
+    if (!array_key_exists($program, programs())) throw new DomainException('Program studi tidak dikenal.');
+    if (!in_array($kind, ['diploma', 'transcript'], true)) throw new DomainException('Jenis dokumen tidak valid.');
+    assert_template_ready_for_issue($kind, $program);
+    $stmt = db()->prepare('SELECT g.id, g.nim, g.name FROM graduates g WHERE g.program_code=? AND NOT EXISTS(SELECT 1 FROM documents d WHERE d.graduate_id=g.id AND d.kind=? AND d.status=\'issued\') ORDER BY g.id ASC');
+    $stmt->execute([$program, $kind]);
+    $candidates = $stmt->fetchAll();
+    if (!$candidates) {
+        $totalStmt = db()->prepare('SELECT COUNT(*) FROM graduates WHERE program_code=?');
+        $totalStmt->execute([$program]);
+        throw new DomainException((int) $totalStmt->fetchColumn() === 0
+            ? 'Belum ada data lulusan pada program studi ini.'
+            : 'Seluruh lulusan pada program studi ini sudah memiliki ' . ($kind === 'diploma' ? 'ijazah' : 'transkrip') . ' aktif.');
+    }
+    @set_time_limit(300);
+    $issued = 0;
+    $skipped = [];
+    $processed = 0;
+    foreach ($candidates as $candidate) {
+        $processed++;
+        try {
+            issue_document((int) $candidate['id'], $kind);
+            $issued++;
+            if ($issued >= BULK_ISSUE_LIMIT) break;
+        } catch (DomainException $e) {
+            $skipped[] = ['id'=>(int) $candidate['id'], 'nim'=>(string) $candidate['nim'], 'name'=>(string) $candidate['name'], 'reason'=>$e->getMessage()];
+        }
+    }
+    $remaining = max(0, count($candidates) - $processed);
+    if ($issued > 0) {
+        audit('document', null, 'bulk_issued', $program . ' ' . $kind . ': ' . $issued . ' terbit, ' . count($skipped) . ' dilewati');
+    }
+    return ['issued'=>$issued, 'skipped'=>$skipped, 'remaining'=>$remaining];
+}
+
 function issue_document(int $graduateId, string $kind): int
 {
     if (!in_array($kind, ['diploma','transcript'], true)) throw new DomainException('Jenis dokumen tidak valid.');
@@ -720,18 +781,13 @@ function issue_document(int $graduateId, string $kind): int
     $number = trim((string) $graduate['diploma_number']);
     if ($graduate['nim'] === '' || $graduate['name'] === '' || $graduate['birth_place'] === '' || $graduate['birth_date'] === '' || $graduate['graduation_date'] === '' || $graduate['issue_date'] === '' || $number === '') throw new DomainException('Identitas, tanggal, dan nomor ijazah harus lengkap sebelum diterbitkan.');
     if ($graduate['issue_date'] < $graduate['graduation_date']) throw new DomainException('Tanggal penerbitan tidak boleh lebih awal dari tanggal kelulusan.');
-    $template = active_template($kind, $graduate['program_code']);
-    if (!$template) throw new DomainException('Template aktif belum tersedia.');
+    $template = assert_template_ready_for_issue($kind, $graduate['program_code']);
     $grades = grades_for($graduateId);
     if ($kind === 'transcript' && !$grades) throw new DomainException('Nilai mata kuliah belum diisi.');
     if ($kind === 'transcript' && !has_official_totals($graduate)) throw new DomainException('Total SKS dan IPK resmi belum diisi.');
     if ($kind === 'transcript') {
         if (official_totals_match(grade_summary($grades), $graduate) === false) throw new DomainException('Jumlah SKS/IPK resmi tidak cocok dengan nilai mata kuliah. Periksa kembali data dan aturan nilai.');
     }
-    if ($kind === 'transcript' && trim((string) ($template['settings']['texts']['signer_name'] ?? '')) === '') throw new DomainException('Nama penandatangan transkrip belum diisi di template.');
-    if ($kind === 'diploma' && (($template['settings']['texts']['left_name'] ?? '') === '' || ($template['settings']['texts']['right_name'] ?? '') === '')) throw new DomainException('Nama kedua penandatangan ijazah belum diisi di template.');
-    if ($kind === 'diploma' && trim((string) ($template['settings']['texts']['program_accreditation'] ?? '')) === '') throw new DomainException('Redaksi akreditasi program studi belum diisi di template ijazah.');
-    if (!empty($template['settings']['qr']['enabled']) && ($problem = qr_base_url_problem((string) app_config()['base_url'])) !== null) throw new DomainException($problem . ' ' . ($kind === 'diploma' ? 'Ijazah' : 'Transkrip') . ' dengan QR belum dapat diterbitkan.');
     $db = db();
     $db->beginTransaction();
     $pdfPath = null;

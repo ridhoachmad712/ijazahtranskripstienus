@@ -23,7 +23,7 @@ function page_header(string $title, string $active = '', bool $public = false): 
     $items['curriculum'] = ['Kurikulum','book'];
     if ($admin && (int) db()->query('SELECT COUNT(*) FROM graduates')->fetchColumn() > 0) $items['grades'] = ['Nilai','document'];
     $items['templates'] = ['Template','template'];
-    echo '<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . h($title) . ' — STIE Nusantara</title><link rel="stylesheet" href="assets/bootstrap/bootstrap.min.css"><link rel="stylesheet" href="assets/app.css?v=21"></head><body' . ($admin ? ' class="has-admin"' : ' class="public-page"') . '>';
+    echo '<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . h($title) . ' — STIE Nusantara</title><link rel="stylesheet" href="assets/bootstrap/bootstrap.min.css"><link rel="stylesheet" href="assets/app.css?v=22"></head><body' . ($admin ? ' class="has-admin"' : ' class="public-page"') . '>';
     if ($admin) {
         echo '<header class="app-header"><div class="app-header-inner"><a class="app-brand" href="' . h(route_url('dashboard')) . '"><span class="brand-mark">SN</span><span class="brand-copy"><strong>STIE Nusantara</strong><span>Ijazah &amp; Transkrip</span></span></a><button class="navbar-toggler app-menu-toggle d-lg-none" type="button" data-bs-toggle="collapse" data-bs-target="#main-navigation" aria-controls="main-navigation" aria-expanded="false" aria-label="Buka menu"><span aria-hidden="true">☰</span></button><nav class="collapse navbar-collapse app-navigation" id="main-navigation" aria-label="Menu utama"><div class="navbar-nav app-nav-links">';
         foreach ($items as $route => [$label, $icon]) echo '<a class="nav-link ' . ($active === $route ? 'active' : '') . '"' . ($active === $route ? ' aria-current="page"' : '') . ' href="' . h(route_url($route)) . '">' . ui_icon($icon) . '<span>' . h($label) . '</span></a>';
@@ -78,16 +78,50 @@ function pagination_html(string $route, array $query, int $page, int $total): st
     return $html . '</div>';
 }
 
+function bulk_issue_button(string $program, string $kind, int $unissuedCount, int $programTotal): string
+{
+    $docLabel = $kind === 'diploma' ? 'ijazah' : 'transkrip';
+    $programLabel = programs()[$program]['label'] ?? $program;
+    if ($unissuedCount <= 0) {
+        $caption = $programTotal > 0 ? 'Semua ' . $docLabel . ' terbit' : 'Terbitkan semua ' . $docLabel;
+        return '<button class="btn btn-outline-secondary" type="button" disabled>' . ui_icon('document') . h($caption) . '</button>';
+    }
+    $confirm = 'Terbitkan sekaligus ' . $unissuedCount . ' ' . $docLabel . ' untuk ' . $programLabel . '? Pastikan template dan data lulusan sudah diperiksa.';
+    return '<form class="d-inline" method="post" action="' . h(route_url('issue-bulk')) . '" onsubmit="if(!confirm(\'' . h(addslashes($confirm)) . '\'))return false;const b=this.querySelector(\'button\');b.disabled=true;b.textContent=\'Menerbitkan...\';">'
+        . csrf_field()
+        . '<input type="hidden" name="program" value="' . h($program) . '">'
+        . '<input type="hidden" name="kind" value="' . h($kind) . '">'
+        . '<button class="btn btn-outline-primary" type="submit">' . ui_icon('document') . 'Terbitkan semua ' . h($docLabel) . ' <span class="badge text-bg-primary ms-1">' . $unissuedCount . '</span></button>'
+        . '</form>';
+}
+
 // Daftar lulusan dipisah per program studi; setiap tab punya pencarian dan halamannya sendiri.
 function graduates_page(string $search, int $page, string $program): void
 {
     [$rows, $total] = list_graduates($search, $page, $program);
+    $programCounts = graduate_counts_by_program();
+    $unissued = unissued_counts_for_program($program);
+    $skippedReport = $_SESSION['bulk_skipped'] ?? null;
+    unset($_SESSION['bulk_skipped']);
     $label = programs()[$program]['label'];
     page_header('Data lulusan', 'graduates');
-    echo '<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3"><div><h1 class="h4 mb-1">Data lulusan</h1><p class="text-secondary mb-0">Identitas bersama untuk kedua dokumen, dipisah per program studi.</p></div><a class="btn btn-primary" href="' . h(route_url('graduate-form', ['program'=>$program])) . '">Tambah lulusan ' . h($label) . '</a></div>';
+    echo '<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3"><div><h1 class="h4 mb-1">Data lulusan</h1><p class="text-secondary mb-0">Identitas bersama untuk kedua dokumen, dipisah per program studi.</p></div><div class="d-flex flex-wrap gap-2">'
+        . bulk_issue_button($program, 'diploma', $unissued['diploma'], $programCounts[$program] ?? 0)
+        . bulk_issue_button($program, 'transcript', $unissued['transcript'], $programCounts[$program] ?? 0)
+        . '<a class="btn btn-primary" href="' . h(route_url('graduate-form', ['program'=>$program])) . '">' . ui_icon('plus') . 'Tambah lulusan ' . h($label) . '</a></div></div>';
     echo '<ul class="nav nav-pills mb-3">';
-    foreach (graduate_counts_by_program() as $code => $count) echo '<li class="nav-item"><a class="nav-link' . ($code === $program ? ' active' : '') . '"' . ($code === $program ? ' aria-current="page"' : '') . ' href="' . h(route_url('graduates', ['program'=>$code])) . '">' . h(programs()[$code]['label']) . ' <span class="badge ' . ($code === $program ? 'text-bg-light' : 'text-bg-secondary') . '">' . $count . '</span></a></li>';
+    foreach ($programCounts as $code => $count) echo '<li class="nav-item"><a class="nav-link' . ($code === $program ? ' active' : '') . '"' . ($code === $program ? ' aria-current="page"' : '') . ' href="' . h(route_url('graduates', ['program'=>$code])) . '">' . h(programs()[$code]['label']) . ' <span class="badge ' . ($code === $program ? 'text-bg-light' : 'text-bg-secondary') . '">' . $count . '</span></a></li>';
     echo '</ul>';
+    if (is_array($skippedReport) && ($skippedReport['program'] ?? '') === $program && !empty($skippedReport['items'])) {
+        $items = $skippedReport['items'];
+        $docLabel = ($skippedReport['kind'] ?? '') === 'diploma' ? 'ijazah' : 'transkrip';
+        echo '<div class="alert alert-warning"><strong>' . count($items) . ' lulusan belum dapat diterbitkan ' . h($docLabel) . '-nya:</strong><ul class="mb-0 mt-2 small">';
+        foreach (array_slice($items, 0, 25) as $item) {
+            echo '<li><a class="fw-semibold text-decoration-none" href="' . h(route_url('graduate', ['id'=>(int) $item['id']])) . '">' . h($item['nim'] . ' — ' . $item['name']) . '</a>: ' . h($item['reason']) . '</li>';
+        }
+        if (count($items) > 25) echo '<li>…dan ' . (count($items) - 25) . ' lulusan lainnya.</li>';
+        echo '</ul></div>';
+    }
     echo '<form class="row g-2 mb-3" method="get"><input type="hidden" name="r" value="graduates"><input type="hidden" name="program" value="' . h($program) . '"><div class="col-sm-5"><input class="form-control" name="q" value="' . h($search) . '" placeholder="Cari nama atau NIM di ' . h($label) . '" aria-label="Cari nama atau NIM"></div><div class="col-auto"><button class="btn btn-outline-secondary">Cari</button></div></form><div class="table-responsive border rounded"><table class="table table-hover align-middle mb-0"><thead class="table-light"><tr><th>NIM</th><th>Nama</th><th>Nilai</th><th>Ijazah</th><th>Transkrip</th><th></th></tr></thead><tbody>';
     foreach ($rows as $row) {
         echo '<tr><td>' . h($row['nim']) . '</td><td>' . h($row['name']) . '</td><td>' . (int) $row['grade_count'] . ' MK</td><td>' . status_badge($row['diploma_status']) . '</td><td>' . status_badge($row['transcript_status']) . '</td><td><a class="btn btn-sm btn-outline-secondary" href="' . h(route_url('graduate', ['id'=>$row['id']])) . '">Buka</a></td></tr>';

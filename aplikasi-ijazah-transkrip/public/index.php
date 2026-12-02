@@ -294,6 +294,23 @@ try {
             issue_document($id,$kind);
             flash('success', ($kind==='diploma'?'Ijazah':'Transkrip') . ' diterbitkan dan PDF final diarsipkan.');
             redirect_to('graduate',['id'=>$id]);
+        case 'issue-bulk':
+            if ($method !== 'POST') break;
+            $program = (string) ($_POST['program'] ?? '');
+            $kind = (string) ($_POST['kind'] ?? '');
+            $result = issue_program_documents($program, $kind);
+            $docLabel = $kind === 'diploma' ? 'ijazah' : 'transkrip';
+            $programLabel = programs()[$program]['label'] ?? $program;
+            if ($result['issued'] > 0) {
+                $more = $result['remaining'] > 0 ? ' Tersisa ' . $result['remaining'] . ' lulusan lagi; klik tombol sekali lagi untuk melanjutkan.' : '';
+                flash('success', $result['issued'] . ' ' . $docLabel . ' ' . $programLabel . ' berhasil diterbitkan dan diarsipkan.' . $more);
+            } else {
+                flash('warning', 'Belum ada ' . $docLabel . ' ' . $programLabel . ' yang dapat diterbitkan. Periksa kelengkapan data lulusan di bawah.');
+            }
+            if ($result['skipped']) {
+                $_SESSION['bulk_skipped'] = ['kind'=>$kind, 'program'=>$program, 'items'=>$result['skipped']];
+            }
+            redirect_to('graduates', ['program'=>$program]);
         case 'download':
             $document = find_document((int) ($_GET['id'] ?? 0));
             $pdfFile = $document ? document_pdf_file($document) : '';
@@ -333,6 +350,7 @@ try {
         'login' => 'login',
         'graduate-save' => 'graduate-form',
         'issue','revoke','document-blanko' => 'graduate',
+        'issue-bulk' => 'graduates',
         'graduate-delete' => 'graduate',
         'grade-delete','grade-sheet-save','grade-sheet-import','grade-sheet-discard' => 'grade-sheet',
         'grade-sheet-template' => 'grades',
@@ -344,6 +362,7 @@ try {
     };
     $query = match ($back) {
         'graduate-form' => ['id'=>(int) ($_POST['id'] ?? 0)],
+        'graduates' => ['program'=>preview_program((string) ($_POST['program'] ?? $_GET['program'] ?? ''))],
         // Pada pembatalan, id di formulir adalah id dokumen; lulusan diambil dari dokumennya.
         'graduate' => ['id'=>(int) ($_POST['graduate_id'] ?? $doc['graduate_id'] ?? $document['graduate_id'] ?? $_POST['id'] ?? 0)],
         'grade-sheet' => ['id'=>(int) ($_POST['graduate_id'] ?? 0)],
