@@ -311,6 +311,13 @@ try {
                 $_SESSION['bulk_skipped'] = ['kind'=>$kind, 'program'=>$program, 'items'=>$result['skipped']];
             }
             redirect_to('graduates', ['program'=>$program]);
+        case 'revoke-bulk':
+            if ($method !== 'POST') break;
+            $program = (string) ($_POST['program'] ?? '');
+            $kind = (string) ($_POST['kind'] ?? '');
+            $count = revoke_program_documents($program, $kind, (string) ($_POST['reason'] ?? ''));
+            flash('success', $count . ' ' . ($kind === 'diploma' ? 'ijazah' : 'transkrip') . ' ' . (programs()[$program]['label'] ?? $program) . ' berhasil ditarik. Terbitkan ulang dengan tombol Terbitkan semua.');
+            redirect_to('graduates', ['program'=>$program]);
         case 'download-bulk':
             $program = (string) ($_GET['program'] ?? '');
             $kind = (string) ($_GET['kind'] ?? '');
@@ -355,7 +362,7 @@ try {
         'login' => 'login',
         'graduate-save' => 'graduate-form',
         'issue','revoke','document-blanko' => 'graduate',
-        'issue-bulk','download-bulk' => 'graduates',
+        'issue-bulk','download-bulk','revoke-bulk' => 'graduates',
         'graduate-delete' => 'graduate',
         'grade-delete','grade-sheet-save','grade-sheet-import','grade-sheet-discard' => 'grade-sheet',
         'grade-sheet-template' => 'grades',

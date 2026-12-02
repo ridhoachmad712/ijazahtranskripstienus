@@ -807,6 +807,36 @@ function send_program_documents_zip(string $program, string $kind): void
     }
 }
 
+// Menarik (membatalkan) seluruh dokumen aktif satu jenis pada satu program studi dalam satu transaksi.
+function revoke_program_documents(string $program, string $kind, string $reason): int
+{
+    if (!array_key_exists($program, programs())) throw new DomainException('Program studi tidak dikenal.');
+    if (!in_array($kind, ['diploma', 'transcript'], true)) throw new DomainException('Jenis dokumen tidak valid.');
+    $reason = trim($reason);
+    if ($reason === '') throw new DomainException('Alasan penarikan wajib diisi.');
+    $db = db();
+    $stmt = $db->prepare('SELECT d.id FROM documents d JOIN graduates g ON g.id=d.graduate_id WHERE g.program_code=? AND d.kind=? AND d.status=\'issued\' ORDER BY d.id');
+    $stmt->execute([$program, $kind]);
+    $ids = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+    if (!$ids) throw new DomainException('Tidak ada ' . ($kind === 'diploma' ? 'ijazah' : 'transkrip') . ' aktif yang dapat ditarik pada program studi ini.');
+    $db->beginTransaction();
+    try {
+        $revoke = $db->prepare('UPDATE documents SET status=\'revoked\',revoked_at=?,revoked_reason=? WHERE id=? AND status=\'issued\'');
+        $event = $db->prepare('INSERT INTO document_events(document_id,admin_id,action,reason,created_at) VALUES(?,?,\'revoked\',?,?)');
+        foreach ($ids as $id) {
+            $revoke->execute([now_local(), $reason, $id]);
+            $event->execute([$id, $_SESSION['admin_id'] ?? null, $reason, now_local()]);
+            audit('document', $id, 'revoked', $reason);
+        }
+        audit('document', null, 'bulk_revoked', $program . ' ' . $kind . ': ' . count($ids) . ' ditarik; ' . $reason);
+        $db->commit();
+    } catch (Throwable $e) {
+        $db->rollBack();
+        throw $e;
+    }
+    return count($ids);
+}
+
 const BULK_ISSUE_LIMIT = 100;
 
 // Menerbitkan dokumen sekaligus untuk satu program studi; lulusan yang datanya belum lengkap dilewati dan dilaporkan.

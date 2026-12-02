@@ -24,7 +24,7 @@ function page_header(string $title, string $active = '', bool $public = false): 
     $items['curriculum'] = ['Kurikulum','book'];
     if ($admin && (int) db()->query('SELECT COUNT(*) FROM graduates')->fetchColumn() > 0) $items['grades'] = ['Nilai','document'];
     $items['templates'] = ['Template','template'];
-    echo '<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . h($title) . ' — STIE Nusantara</title><link rel="stylesheet" href="assets/bootstrap/bootstrap.min.css"><link rel="stylesheet" href="assets/app.css?v=22"></head><body' . ($admin ? ' class="has-admin"' : ' class="public-page"') . '>';
+    echo '<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . h($title) . ' — STIE Nusantara</title><link rel="stylesheet" href="assets/bootstrap/bootstrap.min.css"><link rel="stylesheet" href="assets/app.css?v=23"></head><body' . ($admin ? ' class="has-admin"' : ' class="public-page"') . '>';
     if ($admin) {
         echo '<header class="app-header"><div class="app-header-inner"><a class="app-brand" href="' . h(route_url('dashboard')) . '"><span class="brand-mark">SN</span><span class="brand-copy"><strong>STIE Nusantara</strong><span>Ijazah &amp; Transkrip</span></span></a><button class="navbar-toggler app-menu-toggle d-lg-none" type="button" data-bs-toggle="collapse" data-bs-target="#main-navigation" aria-controls="main-navigation" aria-expanded="false" aria-label="Buka menu"><span aria-hidden="true">☰</span></button><nav class="collapse navbar-collapse app-navigation" id="main-navigation" aria-label="Menu utama"><div class="navbar-nav app-nav-links">';
         foreach ($items as $route => [$label, $icon]) echo '<a class="nav-link ' . ($active === $route ? 'active' : '') . '"' . ($active === $route ? ' aria-current="page"' : '') . ' href="' . h(route_url($route)) . '">' . ui_icon($icon) . '<span>' . h($label) . '</span></a>';
@@ -89,6 +89,21 @@ function bulk_download_button(string $program, string $kind, int $issuedCount): 
         . ui_icon('download') . 'Unduh semua ' . h($docLabel) . ' <span class="badge text-bg-secondary ms-1">' . $issuedCount . '</span></a>';
 }
 
+// Tarik massal sengaja disembunyikan di balik panel berisi alasan wajib, ditambah konfirmasi jumlah dokumen.
+function bulk_revoke_button(string $program, string $kind, int $issuedCount): string
+{
+    if ($issuedCount <= 0) return '';
+    $docLabel = $kind === 'diploma' ? 'ijazah' : 'transkrip';
+    $programLabel = programs()[$program]['label'] ?? $program;
+    $confirm = 'Tarik (batalkan) ' . $issuedCount . ' ' . $docLabel . ' aktif ' . $programLabel . '? Tindakan ini tidak dapat dibatalkan; dokumen harus diterbitkan ulang.';
+    return '<details class="bulk-revoke"><summary class="btn btn-sm btn-outline-danger">Tarik semua ' . h($docLabel) . ' <span class="badge text-bg-danger ms-1">' . $issuedCount . '</span></summary>'
+        . '<form class="bulk-revoke-panel" method="post" action="' . h(route_url('revoke-bulk')) . '" onsubmit="if(!confirm(\'' . h(addslashes($confirm)) . '\'))return false;const b=this.querySelector(\'button\');b.disabled=true;b.textContent=\'Menarik...\';">'
+        . csrf_field() . '<input type="hidden" name="program" value="' . h($program) . '"><input type="hidden" name="kind" value="' . h($kind) . '">'
+        . '<p class="small mb-2">Semua <strong>' . $issuedCount . ' ' . h($docLabel) . ' aktif ' . h($programLabel) . '</strong> akan dibatalkan. QR lama menampilkan status dibatalkan; terbitkan ulang setelahnya.</p>'
+        . '<label class="form-label small" for="revoke-reason-' . h($kind) . '">Alasan penarikan</label><input class="form-control form-control-sm mb-2" id="revoke-reason-' . h($kind) . '" name="reason" required maxlength="300" placeholder="Misalnya: perbaikan gelar ganda">'
+        . '<button class="btn btn-sm btn-danger" type="submit">Tarik ' . $issuedCount . ' ' . h($docLabel) . '</button></form></details>';
+}
+
 function bulk_issue_button(string $program, string $kind, int $unissuedCount, int $programTotal): string
 {
     $docLabel = $kind === 'diploma' ? 'ijazah' : 'transkrip';
@@ -136,6 +151,8 @@ function graduates_page(string $search, int $page, string $program): void
         . bulk_issue_button($program, 'transcript', $docCounts['transcript']['unissued'], $programTotal)
         . bulk_download_button($program, 'diploma', $docCounts['diploma']['issued'])
         . bulk_download_button($program, 'transcript', $docCounts['transcript']['issued'])
+        . bulk_revoke_button($program, 'diploma', $docCounts['diploma']['issued'])
+        . bulk_revoke_button($program, 'transcript', $docCounts['transcript']['issued'])
         . '</div></div><div class="table-responsive border rounded"><table class="table table-hover align-middle mb-0"><thead class="table-light"><tr><th>NIM</th><th>Nama</th><th>Nilai</th><th>Ijazah</th><th>Transkrip</th><th></th></tr></thead><tbody>';
     foreach ($rows as $row) {
         echo '<tr><td>' . h($row['nim']) . '</td><td>' . h($row['name']) . '</td><td>' . (int) $row['grade_count'] . ' MK</td><td>' . status_badge($row['diploma_status']) . '</td><td>' . status_badge($row['transcript_status']) . '</td><td><a class="btn btn-sm btn-outline-secondary" href="' . h(route_url('graduate', ['id'=>$row['id']])) . '">Buka</a></td></tr>';

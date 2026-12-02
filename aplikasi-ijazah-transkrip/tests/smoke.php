@@ -407,6 +407,31 @@ try {
         throw new RuntimeException('Unduh ZIP prodi tanpa dokumen aktif seharusnya ditolak.');
     } catch (DomainException) {
     }
+    // Tarik semua: hanya dokumen aktif jenis dan prodi yang dipilih, lalu dapat diterbitkan ulang.
+    $countIssued = static fn(string $program, string $kind) => program_document_counts($program)[$kind]['issued'];
+    $beforeDiploma = $countIssued('AKUNTANSI', 'diploma');
+    $beforeTranscript = $countIssued('AKUNTANSI', 'transcript');
+    $beforeManagement = $countIssued('MANAJEMEN', 'diploma');
+    try {
+        revoke_program_documents('AKUNTANSI', 'diploma', '   ');
+        throw new RuntimeException('Tarik semua tanpa alasan seharusnya ditolak.');
+    } catch (DomainException) {
+    }
+    expect($beforeDiploma > 0 && revoke_program_documents('AKUNTANSI', 'diploma', 'Uji tarik semua') === $beforeDiploma, 'Jumlah ijazah yang ditarik tidak sesuai.');
+    expect($countIssued('AKUNTANSI', 'diploma') === 0 && $countIssued('AKUNTANSI', 'transcript') === $beforeTranscript && $countIssued('MANAJEMEN', 'diploma') === $beforeManagement, 'Tarik semua menyentuh dokumen di luar prodi atau jenis yang dipilih.');
+    $revokedEvents = (int) db()->query("SELECT COUNT(*) FROM document_events WHERE action='revoked' AND reason='Uji tarik semua'")->fetchColumn();
+    expect($revokedEvents === $beforeDiploma, 'Setiap dokumen yang ditarik harus tercatat di riwayatnya.');
+    try {
+        revoke_program_documents('AKUNTANSI', 'diploma', 'Uji ulang');
+        throw new RuntimeException('Tarik semua tanpa dokumen aktif seharusnya ditolak.');
+    } catch (DomainException) {
+    }
+    $reissued = issue_program_documents('AKUNTANSI', 'diploma');
+    expect($reissued['issued'] > 0 && (int) db()->query("SELECT COUNT(*) FROM documents d JOIN graduates g ON g.id=d.graduate_id WHERE g.program_code='AKUNTANSI' AND d.kind='diploma' AND d.status='issued' AND d.replaces_id IS NOT NULL")->fetchColumn() === $reissued['issued'], 'Ijazah terbit ulang harus menunjuk dokumen yang ditarik.');
+    ob_start();
+    graduates_page('', 1, 'AKUNTANSI');
+    $revokePage = (string) ob_get_clean();
+    expect(str_contains($revokePage, 'r=revoke-bulk') && str_contains($revokePage, 'Tarik semua ijazah') && str_contains($revokePage, 'name="reason" required'), 'Tombol tarik semua belum tersedia.');
     // Nama panjang dicetak satu baris (diperkecil bila perlu) agar blok identitas tidak menimpa baris di bawahnya.
     $identityField = default_transcript_settings('AKUNTANSI')['fields']['identity'];
     $mediumName = ['name'=>'Andi Muhammad Hari Satriyo Wibowo', 'program_code'=>'AKUNTANSI'];
